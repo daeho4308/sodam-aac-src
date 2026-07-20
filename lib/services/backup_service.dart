@@ -24,10 +24,10 @@ class BackupService {
   static bool get _isDesktop =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
-  /// 백업 zip을 만들어 공유 시트(모바일) 또는 저장 대화상자(데스크톱)를 띄운다.
+  /// 백업 zip 바이트를 만든다 (board.json + 카드 사진/녹음).
   ///
   /// [includeStats]가 true면 사용 통계 DB도 함께 담는다.
-  Future<void> exportAndShare(BoardData board,
+  Future<List<int>> buildZipBytes(BoardData board,
       {bool includeStats = false}) async {
     final archive = Archive();
 
@@ -68,7 +68,13 @@ class BackupService {
       }
     }
 
-    final zipBytes = ZipEncoder().encode(archive)!;
+    return ZipEncoder().encode(archive)!;
+  }
+
+  /// 백업 zip을 만들어 공유 시트(모바일) 또는 저장 대화상자(데스크톱)를 띄운다.
+  Future<void> exportAndShare(BoardData board,
+      {bool includeStats = false}) async {
+    final zipBytes = await buildZipBytes(board, includeStats: includeStats);
     final now = DateTime.now();
     final stamp = '${now.year}'
         '${now.month.toString().padLeft(2, '0')}'

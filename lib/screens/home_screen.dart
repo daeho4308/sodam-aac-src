@@ -7,6 +7,7 @@ import '../widgets/card_tile.dart';
 import '../widgets/parent_gate.dart';
 import '../widgets/sentence_strip.dart';
 import 'card_edit_sheet.dart';
+import 'card_search_sheet.dart';
 import 'category_edit_sheet.dart';
 import 'settings_screen.dart';
 
@@ -108,6 +109,11 @@ class _EditModeBanner extends StatelessWidget {
               '편집 모드 — 누르면 수정, ＋로 추가, 길게 눌러 끌면 순서 변경',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
+          ),
+          IconButton(
+            tooltip: '카드 찾기',
+            icon: const Icon(Icons.search, size: 20),
+            onPressed: () => showCardSearchSheet(context),
           ),
           TextButton(
             onPressed: () => app.setEditMode(false),

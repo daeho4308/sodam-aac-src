@@ -141,6 +141,30 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (v) =>
                 app.updateSettings((s) => s.hapticFeedback = v),
           ),
+          SwitchListTile(
+            title: const Text('같은 카드 연타 무시'),
+            subtitle: const Text(
+                '방금 누른 카드를 짧은 시간 안에 또 누르면 무시해요. '
+                '손떨림 등으로 실수로 여러 번 눌리는 것을 막아요. '
+                '일부러 반복하려면 잠깐 기다렸다 누르면 돼요.'),
+            value: settings.repeatTapGuard,
+            onChanged: (v) =>
+                app.updateSettings((s) => s.repeatTapGuard = v),
+          ),
+          if (settings.repeatTapGuard)
+            ListTile(
+              title: Text(
+                  '연타 무시 시간: ${settings.repeatTapWindow.toStringAsFixed(1)}초'),
+              subtitle: Slider(
+                value: settings.repeatTapWindow,
+                min: 0.5,
+                max: 3.0,
+                divisions: 5,
+                label: '${settings.repeatTapWindow.toStringAsFixed(1)}초',
+                onChanged: (v) =>
+                    app.updateSettings((s) => s.repeatTapWindow = v),
+              ),
+            ),
           const Divider(),
           const _SectionHeader('화면'),
           SwitchListTile(
@@ -187,6 +211,17 @@ class SettingsScreen extends StatelessWidget {
             title: const Text('백업 복원하기'),
             subtitle: const Text('백업 zip 파일을 선택하면 지금 소통판을 백업 내용으로 바꿔요.'),
             onTap: () => _restore(context),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.history),
+            title: const Text('자동 백업'),
+            subtitle: const Text(
+                '소통판을 수정하면 기기 문서(Documents)의 "소담AAC" 폴더에 '
+                '자동으로 백업해요. 최근 12개를 보관하고, 앱을 삭제해도 '
+                '백업 파일은 남아요. (사용 통계는 포함하지 않아요)'),
+            value: settings.autoBackup,
+            onChanged: (v) =>
+                app.updateSettings((s) => s.autoBackup = v),
           ),
           const Divider(),
           const _SectionHeader('초기화'),

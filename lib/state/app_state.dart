@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../data/default_board.dart';
 import '../models/models.dart';
+import '../services/auto_backup_service.dart';
 import '../services/board_store.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_player.dart';
@@ -38,6 +39,7 @@ class AppState extends ChangeNotifier {
   final StatsService stats;
   final SoundPlayer sound = SoundPlayer();
   final HapticService haptic = HapticService();
+  late final AutoBackupService autoBackup = AutoBackupService(store, stats);
 
   BoardData _board;
   String? _selectedCategoryId;
@@ -59,7 +61,11 @@ class AppState extends ChangeNotifier {
     return _board.categories.isNotEmpty ? _board.categories.first : null;
   }
 
-  Future<void> _persist() => store.save(_board);
+  Future<void> _persist() async {
+    await store.save(_board);
+    // 편집이 잦아들면(디바운스) 문서 폴더에 자동 백업을 남긴다.
+    if (settings.autoBackup) autoBackup.schedule(() => _board);
+  }
 
   // ── 말하기 ─────────────────────────────────────────────────
 
@@ -127,7 +133,22 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 연타 무시용: 마지막으로 누른 카드와 시각.
+  String? _lastTapCardId;
+  DateTime? _lastTapAt;
+
   void tapCard(CardItem card, {String categoryName = '핵심낱말'}) {
+    final now = DateTime.now();
+    if (settings.repeatTapGuard &&
+        card.id == _lastTapCardId &&
+        _lastTapAt != null &&
+        now.difference(_lastTapAt!) <
+            Duration(
+                milliseconds: (settings.repeatTapWindow * 1000).round())) {
+      return; // 같은 카드 연타 — 무시 (일부러 반복하려면 잠시 기다렸다 누른다)
+    }
+    _lastTapCardId = card.id;
+    _lastTapAt = now;
     _haptic();
     _sentence.add(SentenceEntry(card));
     if (settings.speakOnTap) {

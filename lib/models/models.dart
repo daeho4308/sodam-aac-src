@@ -187,6 +187,9 @@ class AppSettings {
     this.showCoreColumn = true,
     this.naturalSentence = false,
     this.hapticFeedback = true,
+    this.autoBackup = true,
+    this.repeatTapGuard = false,
+    this.repeatTapWindow = 1.0,
   });
 
   double ttsRate;
@@ -210,6 +213,15 @@ class AppSettings {
   /// 카드를 누를 때 짧은 진동 (모바일 전용).
   bool hapticFeedback;
 
+  /// 어휘판이 바뀌면 기기 문서 폴더에 자동으로 백업할지 여부.
+  bool autoBackup;
+
+  /// 같은 카드를 짧은 시간 안에 다시 누르면 무시할지 여부 (오터치 방지).
+  bool repeatTapGuard;
+
+  /// 연타 무시 시간(초). [repeatTapGuard]가 켜졌을 때만 쓰인다.
+  double repeatTapWindow;
+
   Map<String, dynamic> toJson() => {
         'ttsRate': ttsRate,
         'ttsPitch': ttsPitch,
@@ -220,6 +232,9 @@ class AppSettings {
         'showCoreColumn': showCoreColumn,
         'naturalSentence': naturalSentence,
         'hapticFeedback': hapticFeedback,
+        'autoBackup': autoBackup,
+        'repeatTapGuard': repeatTapGuard,
+        'repeatTapWindow': repeatTapWindow,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -232,6 +247,10 @@ class AppSettings {
         showCoreColumn: json['showCoreColumn'] as bool? ?? true,
         naturalSentence: json['naturalSentence'] as bool? ?? false,
         hapticFeedback: json['hapticFeedback'] as bool? ?? true,
+        autoBackup: json['autoBackup'] as bool? ?? true,
+        repeatTapGuard: json['repeatTapGuard'] as bool? ?? false,
+        repeatTapWindow:
+            (json['repeatTapWindow'] as num?)?.toDouble() ?? 1.0,
       );
 }
 

@@ -1,0 +1,326 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter/services.dart' show HapticFeedback;
+
+import '../data/default_board.dart';
+import '../models/models.dart';
+import '../services/board_store.dart';
+import '../services/sound_player.dart';
+import '../services/stats_service.dart';
+import '../services/tts_service.dart';
+import '../utils/korean.dart';
+
+/// 문장 스트립에 놓인 카드 한 장. 같은 카드를 여러 번 넣을 수 있으므로
+/// 위치마다 고유 [uid]를 가진다 (드래그 재정렬 키로 사용).
+class SentenceEntry {
+  SentenceEntry(this.card) : uid = newId();
+
+  final String uid;
+  final CardItem card;
+}
+
+/// 앱 전역 상태: 어휘판, 문장 스트립, 편집 모드.
+class AppState extends ChangeNotifier {
+  AppState({
+    required this.store,
+    required this.tts,
+    required this.stats,
+    required BoardData board,
+  }) : _board = board {
+    if (_board.categories.isNotEmpty) {
+      _selectedCategoryId = _board.categories.first.id;
+    }
+  }
+
+  final BoardStore store;
+  final TtsService tts;
+  final StatsService stats;
+  final SoundPlayer sound = SoundPlayer();
+
+  BoardData _board;
+  String? _selectedCategoryId;
+  final List<SentenceEntry> _sentence = [];
+  bool _editMode = false;
+
+  /// 순차 재생 중단용 세대 카운터.
+  int _speechGeneration = 0;
+
+  BoardData get board => _board;
+  AppSettings get settings => _board.settings;
+  List<SentenceEntry> get sentence => List.unmodifiable(_sentence);
+  bool get editMode => _editMode;
+
+  Category? get selectedCategory {
+    for (final c in _board.categories) {
+      if (c.id == _selectedCategoryId) return c;
+    }
+    return _board.categories.isNotEmpty ? _board.categories.first : null;
+  }
+
+  Future<void> _persist() => store.save(_board);
+
+  // ── 말하기 ─────────────────────────────────────────────────
+
+  void _haptic() {
+    if (!settings.hapticFeedback) return;
+    if (Platform.isAndroid || Platform.isIOS) {
+      HapticFeedback.lightImpact();
+    }
+  }
+
+  Future<void> _stopSpeech() async {
+    _speechGeneration++;
+    await sound.stop();
+    await tts.stop();
+  }
+
+  /// 카드 하나 말하기: 녹음이 있으면 녹음, 없으면 TTS.
+  Future<void> speakCard(CardItem card) async {
+    await _stopSpeech();
+    if (card.audioFile != null) {
+      final file = await store.soundFile(card.audioFile!);
+      if (await file.exists()) {
+        await sound.play(file);
+        return;
+      }
+    }
+    await tts.speak(card.speech);
+  }
+
+  /// 카드 목록을 문장으로 말한다.
+  /// 녹음 카드가 섞여 있으면 한 장씩 순차 재생하고,
+  /// 전부 TTS면 한 문장으로 합쳐 말한다 (자연스러운 문장 설정 반영).
+  Future<void> speakCards(List<CardItem> cards) async {
+    if (cards.isEmpty) return;
+    await _stopSpeech();
+    final generation = _speechGeneration;
+
+    final hasRecording = cards.any((c) => c.audioFile != null);
+    if (!hasRecording) {
+      final tokens = cards.map((c) => c.speech);
+      final text = settings.naturalSentence
+          ? buildNaturalSentence(tokens)
+          : tokens.join(', ');
+      await tts.speak(text);
+      return;
+    }
+
+    for (final card in cards) {
+      if (generation != _speechGeneration) return; // 중단됨
+      if (card.audioFile != null) {
+        final file = await store.soundFile(card.audioFile!);
+        if (await file.exists()) {
+          await sound.playAndWait(file);
+          continue;
+        }
+      }
+      await tts.speakAndWait(card.speech);
+    }
+  }
+
+  // ── 의사소통 ────────────────────────────────────────────────
+
+  void selectCategory(String id) {
+    _selectedCategoryId = id;
+    notifyListeners();
+  }
+
+  void tapCard(CardItem card, {String categoryName = '핵심낱말'}) {
+    _haptic();
+    _sentence.add(SentenceEntry(card));
+    if (settings.speakOnTap) {
+      speakCard(card);
+    }
+    stats.logTap(card, categoryName); // 실패해도 무시 (내부 처리)
+    notifyListeners();
+  }
+
+  void speakSentence() {
+    if (_sentence.isEmpty) return;
+    speakCards(_sentence.map((e) => e.card).toList());
+    stats.logSentence(_sentence.length);
+  }
+
+  void backspaceSentence() {
+    if (_sentence.isEmpty) return;
+    _sentence.removeLast();
+    notifyListeners();
+  }
+
+  void removeSentenceEntry(String uid) {
+    _sentence.removeWhere((e) => e.uid == uid);
+    notifyListeners();
+  }
+
+  void reorderSentence(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _sentence.length) return;
+    if (newIndex > oldIndex) newIndex--;
+    final entry = _sentence.removeAt(oldIndex);
+    _sentence.insert(newIndex.clamp(0, _sentence.length), entry);
+    notifyListeners();
+  }
+
+  void clearSentence() {
+    if (_sentence.isEmpty) return;
+    _sentence.clear();
+    _stopSpeech();
+    notifyListeners();
+  }
+
+  // ── 자주 쓰는 문장 ──────────────────────────────────────────
+
+  /// 현재 문장 스트립을 저장한다. 비어 있으면 null.
+  Future<SavedSentence?> saveCurrentSentence() async {
+    if (_sentence.isEmpty) return null;
+    final saved = SavedSentence(
+      cards: _sentence.map((e) => e.card.copy()).toList(),
+    );
+    _board.savedSentences.add(saved);
+    await _persist();
+    notifyListeners();
+    return saved;
+  }
+
+  Future<void> deleteSavedSentence(String id) async {
+    _board.savedSentences.removeWhere((s) => s.id == id);
+    await _persist();
+    await store.pruneUnusedImages(_board);
+    notifyListeners();
+  }
+
+  void speakSavedSentence(SavedSentence saved) {
+    speakCards(saved.cards);
+    stats.logSentence(saved.cards.length);
+  }
+
+  // ── 편집 모드 ───────────────────────────────────────────────
+
+  void setEditMode(bool value) {
+    _editMode = value;
+    notifyListeners();
+  }
+
+  Future<void> upsertCard({
+    required CardItem card,
+    String? categoryId, // null이면 핵심낱말
+  }) async {
+    final list = categoryId == null
+        ? _board.coreCards
+        : _board.categories.firstWhere((c) => c.id == categoryId).cards;
+    final index = list.indexWhere((c) => c.id == card.id);
+    if (index >= 0) {
+      list[index] = card;
+    } else {
+      list.add(card);
+    }
+    await _persist();
+    // 교체되어 더 이상 참조되지 않는 사진/녹음 정리.
+    await store.pruneUnusedImages(_board);
+    notifyListeners();
+  }
+
+  Future<void> deleteCard({required String cardId, String? categoryId}) async {
+    final list = categoryId == null
+        ? _board.coreCards
+        : _board.categories.firstWhere((c) => c.id == categoryId).cards;
+    list.removeWhere((c) => c.id == cardId);
+    _sentence.removeWhere((e) => e.card.id == cardId);
+    await _persist();
+    await store.pruneUnusedImages(_board);
+    notifyListeners();
+  }
+
+  Future<void> moveCard({
+    required String cardId,
+    String? categoryId,
+    required int delta,
+  }) async {
+    final list = categoryId == null
+        ? _board.coreCards
+        : _board.categories.firstWhere((c) => c.id == categoryId).cards;
+    final index = list.indexWhere((c) => c.id == cardId);
+    if (index < 0) return;
+    final newIndex = (index + delta).clamp(0, list.length - 1);
+    if (newIndex == index) return;
+    final card = list.removeAt(index);
+    list.insert(newIndex, card);
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 드래그 순서 변경: [movedCardId] 카드를 [targetCardId] 카드 위치로 옮긴다.
+  Future<void> reorderCard({
+    String? categoryId,
+    required String movedCardId,
+    required String targetCardId,
+  }) async {
+    final list = categoryId == null
+        ? _board.coreCards
+        : _board.categories.firstWhere((c) => c.id == categoryId).cards;
+    final from = list.indexWhere((c) => c.id == movedCardId);
+    final to = list.indexWhere((c) => c.id == targetCardId);
+    if (from < 0 || to < 0 || from == to) return;
+    final card = list.removeAt(from);
+    list.insert(to, card);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> upsertCategory(Category category) async {
+    final index =
+        _board.categories.indexWhere((c) => c.id == category.id);
+    if (index >= 0) {
+      _board.categories[index] = category;
+    } else {
+      _board.categories.add(category);
+      _selectedCategoryId = category.id;
+    }
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> deleteCategory(String categoryId) async {
+    _board.categories.removeWhere((c) => c.id == categoryId);
+    if (_selectedCategoryId == categoryId) {
+      _selectedCategoryId =
+          _board.categories.isNotEmpty ? _board.categories.first.id : null;
+    }
+    await _persist();
+    await store.pruneUnusedImages(_board);
+    notifyListeners();
+  }
+
+  Future<void> updateSettings(void Function(AppSettings) mutate) async {
+    mutate(settings);
+    await tts.applySettings(settings);
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 어휘판·사진·설정을 모두 지우고 처음 설치 상태의 기본 어휘판으로 되돌린다.
+  Future<void> resetToDefault() async {
+    _board = buildDefaultBoard();
+    _sentence.clear();
+    _editMode = false;
+    _selectedCategoryId =
+        _board.categories.isNotEmpty ? _board.categories.first.id : null;
+    await store.save(_board);
+    // 기본 어휘판은 사진/녹음을 쓰지 않으므로 사용자 파일이 모두 삭제된다.
+    await store.pruneUnusedImages(_board);
+    await tts.applySettings(_board.settings);
+    notifyListeners();
+  }
+
+  /// 백업 복원 후 어휘판 전체 교체.
+  void replaceBoard(BoardData board) {
+    _board = board;
+    _sentence.clear();
+    _selectedCategoryId =
+        board.categories.isNotEmpty ? board.categories.first.id : null;
+    tts.applySettings(board.settings);
+    notifyListeners();
+  }
+
+  Future<File> imageFile(String name) => store.imageFile(name);
+}

@@ -1,0 +1,118 @@
+# 태그(v*)를 푸시하면 Android APK와 Windows zip을 빌드해서
+# 공개 배포 저장소(sodam-aac)의 Releases에 올린다.
+#
+# 필요한 시크릿:
+#   KEYSTORE_BASE64  - android/app/keystore/sodam-release.jks의 base64
+#   KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+#   RELEASE_TOKEN    - 공개 저장소에 릴리스를 만들 수 있는 PAT (contents: write)
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+env:
+  FLUTTER_VERSION: '3.35.2'
+  PUBLIC_REPO: daeho4308/sodam-aac
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: 서명 키 복원
+        run: |
+          mkdir -p android/app/keystore
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/keystore/sodam-release.jks
+          cat > android/key.properties <<EOF
+          storeFile=keystore/sodam-release.jks
+          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword=${{ secrets.KEY_PASSWORD }}
+          keyAlias=${{ secrets.KEY_ALIAS }}
+          EOF
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --release --split-per-abi
+
+      - name: APK 이름 정리
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk   "dist/sodam-${{ github.ref_name }}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/sodam-${{ github.ref_name }}-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk      "dist/sodam-${{ github.ref_name }}-x86_64.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build windows --release
+
+      - name: zip 만들기
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "dist\sodam-${{ github.ref_name }}-windows-x64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 공개 저장소에 릴리스 생성
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ env.PUBLIC_REPO }}
+          token: ${{ secrets.RELEASE_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: 소담 AAC ${{ github.ref_name }}
+          files: dist/*
+          body: |
+            ## 소담 AAC ${{ github.ref_name }}
+
+            ### 다운로드
+            - **Android**: `sodam-…-arm64-v8a.apk` (대부분의 폰/태블릿) · `armeabi-v7a` (구형 기기) · `x86_64` (에뮬레이터)
+            - **Windows**: `sodam-…-windows-x64.zip` — 압축을 풀고 `sodam.exe` 실행
+
+            ### Android 설치 방법
+            1. 기기에서 APK 파일을 다운로드해 엽니다.
+            2. "출처를 알 수 없는 앱 설치" 허용을 묻는 경우 허용해 주세요.
+            3. 자세한 사용법은 이 저장소 첫 화면(README)을 참고하세요.

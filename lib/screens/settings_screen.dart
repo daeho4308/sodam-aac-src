@@ -1,0 +1,504 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../services/backup_service.dart';
+import '../services/pinning_service.dart';
+import '../services/tts_service.dart';
+import '../state/app_state.dart';
+import 'stats_screen.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final settings = app.settings;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('설정 (보호자)')),
+      body: ListView(
+        padding: const EdgeInsets.all(8),
+        children: [
+          SwitchListTile(
+            title: const Text('편집 모드'),
+            subtitle: const Text('켜면 소통판에서 카드와 카테고리를 추가/수정할 수 있어요'),
+            value: app.editMode,
+            onChanged: (v) => app.setEditMode(v),
+          ),
+          const Divider(),
+          const _SectionHeader('음성'),
+          if (!app.tts.koreanAvailable)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Text(
+                '⚠️ 기기에서 한국어 음성을 찾지 못했습니다. '
+                '기기 설정 > 접근성(또는 일반) > TTS(텍스트 음성 변환)에서 '
+                '한국어 음성 데이터를 설치해 주세요.',
+                style: TextStyle(color: Colors.red.shade700),
+              ),
+            ),
+          ListTile(
+            title: const Text('말하는 속도'),
+            subtitle: Slider(
+              value: settings.ttsRate,
+              min: 0.1,
+              max: 1.0,
+              divisions: 18,
+              label: settings.ttsRate.toStringAsFixed(2),
+              onChanged: (v) =>
+                  app.updateSettings((s) => s.ttsRate = v),
+            ),
+          ),
+          ListTile(
+            title: const Text('목소리 높낮이'),
+            subtitle: Slider(
+              value: settings.ttsPitch,
+              min: 0.5,
+              max: 2.0,
+              divisions: 15,
+              label: settings.ttsPitch.toStringAsFixed(2),
+              onChanged: (v) =>
+                  app.updateSettings((s) => s.ttsPitch = v),
+            ),
+          ),
+          FutureBuilder<List<TtsVoice>>(
+            future: app.tts.koreanVoices(),
+            builder: (context, snapshot) {
+              final voices = snapshot.data ?? [];
+              if (voices.isEmpty) return const SizedBox.shrink();
+              final currentName = settings.ttsVoiceName;
+              final isKnown =
+                  voices.any((v) => v.name == currentName);
+              return ListTile(
+                title: const Text('목소리 선택'),
+                subtitle: DropdownButton<String?>(
+                  isExpanded: true,
+                  value: isKnown ? currentName : null,
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('기기 기본 목소리'),
+                    ),
+                    for (var i = 0; i < voices.length; i++)
+                      DropdownMenuItem<String?>(
+                        value: voices[i].name,
+                        child: Text(
+                          '목소리 ${i + 1} (${voices[i].name})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (name) {
+                    final voice = voices
+                        .where((v) => v.name == name)
+                        .toList();
+                    app.updateSettings((s) {
+                      s.ttsVoiceName =
+                          voice.isEmpty ? null : voice.first.name;
+                      s.ttsVoiceLocale =
+                          voice.isEmpty ? null : voice.first.locale;
+                    });
+                  },
+                ),
+              );
+            },
+          ),
+          ListTile(
+            title: OutlinedButton.icon(
+              onPressed: () => app.tts.speak('안녕하세요. 만나서 반가워요.'),
+              icon: const Icon(Icons.volume_up),
+              label: const Text('음성 미리 듣기'),
+            ),
+          ),
+          SwitchListTile(
+            title: const Text('카드를 누르면 바로 말하기'),
+            subtitle: const Text('끄면 문장 스트립의 재생 버튼을 눌러야 말해요'),
+            value: settings.speakOnTap,
+            onChanged: (v) =>
+                app.updateSettings((s) => s.speakOnTap = v),
+          ),
+          SwitchListTile(
+            title: const Text('자연스러운 문장으로 말하기'),
+            subtitle: const Text(
+                '켜면 문장을 쉼표 없이 이어 말하고, "을/를"처럼 만든 조사 카드를 '
+                '앞말 받침에 맞게 붙여요. 예: 사과+을/를+주세요 → "사과를 주세요". '
+                '끄면 누른 낱말을 그대로 하나씩 말해요.'),
+            value: settings.naturalSentence,
+            onChanged: (v) =>
+                app.updateSettings((s) => s.naturalSentence = v),
+          ),
+          SwitchListTile(
+            title: const Text('진동 피드백'),
+            subtitle: const Text('카드를 누를 때 짧게 진동해요 (휴대폰/태블릿)'),
+            value: settings.hapticFeedback,
+            onChanged: (v) =>
+                app.updateSettings((s) => s.hapticFeedback = v),
+          ),
+          const Divider(),
+          const _SectionHeader('화면'),
+          SwitchListTile(
+            title: const Text('핵심낱말 열 표시'),
+            subtitle: const Text('"네, 아니요, 주세요, 더" 같은 자주 쓰는 낱말을 왼쪽에 고정'),
+            value: settings.showCoreColumn,
+            onChanged: (v) =>
+                app.updateSettings((s) => s.showCoreColumn = v),
+          ),
+          ListTile(
+            title: Text('카드 열 수: ${settings.gridColumns}'),
+            subtitle: Slider(
+              value: settings.gridColumns.toDouble(),
+              min: 3,
+              max: 8,
+              divisions: 5,
+              label: '${settings.gridColumns}열',
+              onChanged: (v) =>
+                  app.updateSettings((s) => s.gridColumns = v.round()),
+            ),
+          ),
+          const _PinningSection(),
+          const Divider(),
+          const _SectionHeader('기록'),
+          ListTile(
+            leading: const Icon(Icons.bar_chart),
+            title: const Text('사용 통계'),
+            subtitle: const Text('자주 쓰는 낱말, 문장 길이 추이 등 (기기에만 저장)'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const StatsScreen()),
+            ),
+          ),
+          const Divider(),
+          const _SectionHeader('백업 / 복원'),
+          ListTile(
+            leading: const Icon(Icons.upload_file),
+            title: const Text('백업 내보내기'),
+            subtitle: const Text('소통판 전체를 zip 파일로 내보내요. '
+                'Google Drive, 카카오톡 등으로 저장/공유할 수 있어요.'),
+            onTap: () => _export(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.download),
+            title: const Text('백업 복원하기'),
+            subtitle: const Text('백업 zip 파일을 선택하면 지금 소통판을 백업 내용으로 바꿔요.'),
+            onTap: () => _restore(context),
+          ),
+          const Divider(),
+          const _SectionHeader('초기화'),
+          ListTile(
+            leading: Icon(Icons.restart_alt, color: Colors.red.shade600),
+            title: Text(
+              '전체 초기화',
+              style: TextStyle(color: Colors.red.shade600),
+            ),
+            subtitle: const Text('모든 카드·사진·설정을 지우고 처음 설치 상태로 되돌려요.'),
+            onTap: () => _resetAll(context),
+          ),
+          const Divider(),
+          const AboutListTile(
+            icon: Icon(Icons.info_outline),
+            applicationName: '소담 AAC',
+            applicationVersion: '0.1.0',
+            aboutBoxChildren: [
+              Text('"소통을 담다" — 자폐 스펙트럼 아동을 위한 무료 보완대체의사소통(AAC) 앱입니다.'),
+              Text('인터넷 연결 없이 동작합니다.'),
+              SizedBox(height: 8),
+              Text(
+                '그림 상징: ARASAAC (https://arasaac.org)\n'
+                '저작권: 아라곤 정부(스페인), 제작: Sergio Palao\n'
+                '라이선스: CC BY-NC-SA (비상업적 사용)',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _export(BuildContext context) async {
+    final app = context.read<AppState>();
+
+    // 사용 통계 포함 여부를 백업 시점에 묻는다.
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('백업 내보내기'),
+        content: const Text(
+          '사용 통계도 백업에 포함할까요?\n\n'
+          '포함하면 다른 기기에 복원할 때 통계도 함께 옮겨져요. '
+          '통계에는 누른 카드와 시각 기록이 들어 있어요.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, null),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'without'),
+            child: const Text('통계 제외'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'with'),
+            child: const Text('통계 포함'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+
+    final backup = BackupService(app.store, app.stats);
+    try {
+      await backup.exportAndShare(app.board, includeStats: choice == 'with');
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('백업 내보내기에 실패했습니다: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _restore(BuildContext context) async {
+    final app = context.read<AppState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('백업 복원'),
+        content: const Text(
+          '지금 사용 중인 소통판이 백업 내용으로 바뀝니다.\n'
+          '복원 전에 현재 소통판을 먼저 내보내 두는 것을 권장해요.\n\n'
+          '계속할까요?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('복원'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final backup = BackupService(app.store, app.stats);
+    try {
+      final board = await backup.pickAndRestore();
+      if (board == null) return; // 사용자가 취소
+      app.replaceBoard(board);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('복원이 완료되었습니다.')),
+        );
+      }
+    } on FormatException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('복원에 실패했습니다: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _resetAll(BuildContext context) async {
+    final app = context.read<AppState>();
+
+    const detailStyle = TextStyle(fontSize: 14, height: 1.5);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('전체 초기화'),
+        content: const SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('전체 초기화를 하면 다음이 진행됩니다:', style: detailStyle),
+              SizedBox(height: 12),
+              Text(
+                '• 지금 사용 중인 모든 카드와 카테고리가 삭제되고, '
+                '처음 설치했을 때의 기본 어휘판(핵심낱말 8개, 카테고리 5개)으로 '
+                '되돌아갑니다.',
+                style: detailStyle,
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 직접 추가한 카드 사진이 기기에서 모두 삭제됩니다.',
+                style: detailStyle,
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 음성 속도·높낮이, 카드 열 수 등 설정도 기본값으로 돌아갑니다.',
+                style: detailStyle,
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 이 작업은 되돌릴 수 없습니다.',
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.5,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: 12),
+              Text(
+                '지금 어휘판을 나중에 다시 쓸 수도 있다면, '
+                '초기화 전에 백업을 먼저 내보내 두세요.',
+                style: detailStyle,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'backup'),
+            child: const Text('백업 먼저 내보내기'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, null),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600),
+            onPressed: () => Navigator.pop(context, 'reset'),
+            child: const Text('초기화'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted) return;
+
+    if (choice == 'backup') {
+      await _export(context);
+      // 백업을 마친 뒤 다시 초기화 여부를 물어본다.
+      if (context.mounted) await _resetAll(context);
+      return;
+    }
+    if (choice != 'reset') return;
+
+    await app.resetToDefault();
+    if (context.mounted) {
+      Navigator.of(context).pop(); // 초기화된 소통판을 바로 보여준다.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('전체 초기화가 완료되었습니다. 기본 어휘판으로 되돌아갔어요.'),
+        ),
+      );
+    }
+  }
+}
+
+/// 화면 고정(앱 고정) 섹션 — Android에서만 표시.
+class _PinningSection extends StatefulWidget {
+  const _PinningSection();
+
+  @override
+  State<_PinningSection> createState() => _PinningSectionState();
+}
+
+class _PinningSectionState extends State<_PinningSection> {
+  final _pinning = PinningService();
+  bool _pinned = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final pinned = await _pinning.isPinned();
+    if (mounted) setState(() => _pinned = pinned);
+  }
+
+  Future<void> _start() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final ok = await _pinning.start();
+    await _refresh();
+    if (!ok) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('화면 고정을 시작하지 못했습니다.')),
+      );
+      return;
+    }
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('화면이 고정되었습니다. 해제는 설정의 "화면 고정 해제"에서 할 수 있어요.'),
+      ),
+    );
+    // 아이가 바로 쓸 수 있게 소통판으로 돌아간다.
+    navigator.popUntil((route) => route.isFirst);
+  }
+
+  Future<void> _stop() async {
+    final messenger = ScaffoldMessenger.of(context);
+    await _pinning.stop();
+    await _refresh();
+    messenger.showSnackBar(
+      const SnackBar(content: Text('화면 고정이 해제되었습니다.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_pinning.isSupported) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(),
+        const _SectionHeader('화면 고정'),
+        if (!_pinned)
+          ListTile(
+            leading: const Icon(Icons.push_pin),
+            title: const Text('화면 고정 시작'),
+            subtitle: const Text(
+                '아이가 홈·뒤로 버튼으로 앱을 나갈 수 없게 해요. '
+                '해제는 보호자 확인을 거쳐 이 설정에서만 할 수 있어요.'),
+            onTap: _start,
+          )
+        else
+          ListTile(
+            leading: Icon(Icons.push_pin_outlined,
+                color: Colors.red.shade600),
+            title: Text(
+              '화면 고정 해제',
+              style: TextStyle(color: Colors.red.shade600),
+            ),
+            subtitle: const Text('고정을 풀고 다른 앱으로 이동할 수 있게 해요.'),
+            onTap: _stop,
+          ),
+      ],
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(
+        title,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.primary,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,31 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#63C273"/>
+      <stop offset="1" stop-color="#3E9E4E"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <!-- 큰 말풍선 -->
+  <path d="M512 196
+           C 330 196 184 312 184 458
+           C 184 550 240 630 328 676
+           L 296 812
+           L 446 716
+           C 468 720 490 722 512 722
+           C 694 722 840 606 840 458
+           C 840 312 694 196 512 196 Z"
+        fill="#FFFFFF"/>
+  <!-- 마음(하트) -->
+  <path d="M512 618
+           C 512 618 376 528 376 442
+           C 376 394 415 358 461 358
+           C 489 358 505 374 512 388
+           C 519 374 535 358 563 358
+           C 609 358 648 394 648 442
+           C 648 528 512 618 512 618 Z"
+        fill="#FF6B6B"/>
+  <!-- 작은 메아리 말풍선 -->
+  <circle cx="806" cy="768" r="54" fill="#FFFFFF" opacity="0.95"/>
+  <circle cx="900" cy="852" r="30" fill="#FFFFFF" opacity="0.85"/>
+</svg>

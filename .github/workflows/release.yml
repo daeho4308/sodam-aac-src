@@ -51,20 +51,19 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
-      # 앱 내부 버전을 태그에서 가져온다 (v0.1.2 → 0.1.2).
-      # pubspec 버전을 깜빡해도 업데이트 확인이 올바르게 동작하게 하기 위함.
+      # 64비트 ARM(arm64-v8a)만 빌드한다. 2019년 이후 기기는 모두 해당하고,
+      # 앱 내부 버전은 태그에서 가져온다 (v0.1.2 → 0.1.2).
       - name: APK 빌드
         run: |
-          flutter build apk --release --split-per-abi \
+          flutter build apk --release \
+            --target-platform android-arm64 \
             --build-name="${GITHUB_REF_NAME#v}" \
             --build-number="${{ github.run_number }}"
 
       - name: APK 이름 정리
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk   "dist/sodam-${{ github.ref_name }}-arm64-v8a.apk"
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/sodam-${{ github.ref_name }}-armeabi-v7a.apk"
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk      "dist/sodam-${{ github.ref_name }}-x86_64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/sodam-${{ github.ref_name }}-arm64-v8a.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -92,7 +91,7 @@ jobs:
             ## 소담 AAC ${{ github.ref_name }}
 
             ### 다운로드
-            - **Android**: `sodam-…-arm64-v8a.apk` (대부분의 폰/태블릿) · `armeabi-v7a` (구형 기기) · `x86_64` (에뮬레이터)
+            - **Android**: `sodam-…-arm64-v8a.apk` (2019년 이후 나온 대부분의 폰·태블릿)
 
             ### Android 설치 방법
             1. 기기에서 APK 파일을 다운로드해 엽니다.

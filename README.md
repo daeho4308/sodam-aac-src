@@ -61,8 +61,12 @@ flutter pub get
 flutter analyze
 flutter test
 flutter run            # 연결된 기기/에뮬레이터에서 실행
-flutter build apk      # 배포용 APK
+flutter build apk --target-platform android-arm64   # 배포용 APK (CI와 동일)
+flutter build apk --target-platform android-x64     # 에뮬레이터 테스트용
 ```
+
+배포는 태그 푸시로 자동화되어 있다 (`git tag v0.1.2 && git push origin v0.1.2`).
+CI가 arm64-v8a APK를 빌드·서명해 공개 저장소 Releases에 올린다.
 
 ## 로드맵 (추후)
 

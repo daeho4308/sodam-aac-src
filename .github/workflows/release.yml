@@ -1,5 +1,6 @@
-# 태그(v*)를 푸시하면 Android APK와 Windows zip을 빌드해서
+# 태그(v*)를 푸시하면 Android APK를 빌드해서
 # 공개 배포 저장소(sodam-aac)의 Releases에 올린다.
+# (Windows는 필요할 때 로컬에서 flutter build windows로 빌드)
 #
 # 필요한 시크릿:
 #   KEYSTORE_BASE64  - android/app/keystore/sodam-release.jks의 base64
@@ -63,33 +64,8 @@ jobs:
           name: android
           path: dist/*.apk
 
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - run: flutter pub get
-      - run: flutter build windows --release
-
-      - name: zip 만들기
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "dist\sodam-${{ github.ref_name }}-windows-x64.zip"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: dist/*.zip
-
   release:
-    needs: [android, windows]
+    needs: [android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -110,7 +86,6 @@ jobs:
 
             ### 다운로드
             - **Android**: `sodam-…-arm64-v8a.apk` (대부분의 폰/태블릿) · `armeabi-v7a` (구형 기기) · `x86_64` (에뮬레이터)
-            - **Windows**: `sodam-…-windows-x64.zip` — 압축을 풀고 `sodam.exe` 실행
 
             ### Android 설치 방법
             1. 기기에서 APK 파일을 다운로드해 엽니다.

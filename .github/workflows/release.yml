@@ -53,12 +53,18 @@ jobs:
 
       # 64비트 ARM(arm64-v8a)만 빌드한다. 2019년 이후 기기는 모두 해당하고,
       # 앱 내부 버전은 태그에서 가져온다 (v0.1.2 → 0.1.2).
+      # versionCode는 태그에서 계산한다 (major*1000000 + minor*10000 + patch*100).
+      # 과거 split-per-abi 빌드의 versionCode(2005)보다 항상 커야 업데이트 설치가 된다.
       - name: APK 빌드
         run: |
+          VER="${GITHUB_REF_NAME#v}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VER"
+          BUILD=$((MAJOR * 1000000 + MINOR * 10000 + PATCH * 100))
+          echo "versionName=$VER versionCode=$BUILD"
           flutter build apk --release \
             --target-platform android-arm64 \
-            --build-name="${GITHUB_REF_NAME#v}" \
-            --build-number="${{ github.run_number }}"
+            --build-name="$VER" \
+            --build-number="$BUILD"
 
       - name: APK 이름 정리
         run: |

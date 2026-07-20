@@ -294,10 +294,39 @@ class _CardEditSheetState extends State<_CardEditSheet> {
             ),
             if (_imageFile != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  '사진이 있으면 입력한 이미지보다 사진이 먼저 표시돼요.',
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                padding: const EdgeInsets.only(top: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 96,
+                      height: 96,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: FutureBuilder<File>(
+                        key: ValueKey(_imageFile),
+                        future:
+                            context.read<AppState>().imageFile(_imageFile!),
+                        builder: (context, snapshot) {
+                          final file = snapshot.data;
+                          if (file == null || !file.existsSync()) {
+                            return const SizedBox.shrink();
+                          }
+                          return Image.file(file, fit: BoxFit.contain);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '사진이 있으면 입력한 이미지보다 사진이 먼저 표시돼요.',
+                        style: TextStyle(
+                            color: Colors.grey.shade600, fontSize: 13),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             const SizedBox(height: 16),

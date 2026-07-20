@@ -160,9 +160,12 @@ class _CardVisual extends StatelessWidget {
           if (file == null || !file.existsSync()) {
             return _emojiOrBlank();
           }
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(compact ? 4 : 8),
-            child: Image.file(file, fit: BoxFit.cover, width: double.infinity),
+          // 잘리지 않게 통째로 보여주고 카드 가운데에 배치한다.
+          return Center(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(compact ? 4 : 8),
+              child: Image.file(file, fit: BoxFit.contain),
+            ),
           );
         },
       );

@@ -50,7 +50,14 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --release --split-per-abi
+
+      # 앱 내부 버전을 태그에서 가져온다 (v0.1.2 → 0.1.2).
+      # pubspec 버전을 깜빡해도 업데이트 확인이 올바르게 동작하게 하기 위함.
+      - name: APK 빌드
+        run: |
+          flutter build apk --release --split-per-abi \
+            --build-name="${GITHUB_REF_NAME#v}" \
+            --build-number="${{ github.run_number }}"
 
       - name: APK 이름 정리
         run: |

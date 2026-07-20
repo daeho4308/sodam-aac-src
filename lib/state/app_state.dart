@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
-import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../data/default_board.dart';
 import '../models/models.dart';
 import '../services/board_store.dart';
+import '../services/haptic_service.dart';
 import '../services/sound_player.dart';
 import '../services/stats_service.dart';
 import '../services/tts_service.dart';
@@ -37,6 +37,7 @@ class AppState extends ChangeNotifier {
   final TtsService tts;
   final StatsService stats;
   final SoundPlayer sound = SoundPlayer();
+  final HapticService haptic = HapticService();
 
   BoardData _board;
   String? _selectedCategoryId;
@@ -65,7 +66,7 @@ class AppState extends ChangeNotifier {
   void _haptic() {
     if (!settings.hapticFeedback) return;
     if (Platform.isAndroid || Platform.isIOS) {
-      HapticFeedback.lightImpact();
+      haptic.tap(); // 결과는 기다리지 않는다
     }
   }
 

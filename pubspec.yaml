@@ -37,6 +37,11 @@ dependencies:
   # ARASAAC 상징 검색 (편집 시에만 사용, 다운로드 후에는 오프라인)
   http: ^1.2.2
 
+  # 앱 내 업데이트 확인/다운로드 (GitHub Releases)
+  package_info_plus: ^8.1.0
+  device_info_plus: ^11.2.0
+  open_filex: ^4.5.0
+
   # 녹음 음성 카드 (녹음/재생)
   record: ^6.0.0
   audioplayers: ^6.1.0

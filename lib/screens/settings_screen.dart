@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'dart:io';
+
+import 'package:open_filex/open_filex.dart';
+
 import '../services/backup_service.dart';
 import '../services/pinning_service.dart';
 import '../services/tts_service.dart';
+import '../services/update_service.dart';
 import '../state/app_state.dart';
 import 'stats_screen.dart';
 
@@ -194,6 +199,7 @@ class SettingsScreen extends StatelessWidget {
             subtitle: const Text('모든 카드·사진·설정을 지우고 처음 설치 상태로 되돌려요.'),
             onTap: () => _resetAll(context),
           ),
+          const _UpdateSection(),
           const Divider(),
           const AboutListTile(
             icon: Icon(Icons.info_outline),
@@ -395,6 +401,159 @@ class SettingsScreen extends StatelessWidget {
         ),
       );
     }
+  }
+}
+
+/// 앱 업데이트 섹션 — 공개 배포 저장소에서 새 버전을 확인하고,
+/// 사용자가 승인하면 내려받아 설치를 시작한다. (Android 전용)
+class _UpdateSection extends StatefulWidget {
+  const _UpdateSection();
+
+  @override
+  State<_UpdateSection> createState() => _UpdateSectionState();
+}
+
+class _UpdateSectionState extends State<_UpdateSection> {
+  final _service = UpdateService();
+  UpdateCheckResult? _result;
+  bool _checking = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isAndroid) _check();
+  }
+
+  Future<void> _check() async {
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+    try {
+      final result = await _service.check();
+      if (!mounted) return;
+      setState(() {
+        _result = result;
+        _checking = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _error = '업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.';
+      });
+    }
+  }
+
+  Future<void> _downloadAndInstall() async {
+    final result = _result;
+    if (result?.apkUrl == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+
+    final progress = ValueNotifier<double>(0);
+    var cancelled = false;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('새 버전 다운로드 중 (v${result!.latestVersion})'),
+        content: ValueListenableBuilder<double>(
+          valueListenable: progress,
+          builder: (context, value, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LinearProgressIndicator(value: value == 0 ? null : value),
+              const SizedBox(height: 12),
+              Text('${(value * 100).round()}%'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              cancelled = true;
+              Navigator.of(dialogContext).pop();
+            },
+            child: const Text('취소'),
+          ),
+        ],
+      ),
+    );
+
+    try {
+      final file = await _service.downloadApk(
+        result!.apkUrl!,
+        onProgress: (value) => progress.value = value,
+      );
+      if (!mounted || cancelled) return;
+      Navigator.of(context).pop(); // 진행 다이얼로그 닫기
+      // 시스템 설치 화면 열기. 처음이면 "이 출처 허용" 확인이 뜰 수 있다.
+      await OpenFilex.open(file.path);
+    } catch (_) {
+      if (!mounted || cancelled) return;
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('다운로드에 실패했어요. 잠시 후 다시 시도해 주세요.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Platform.isAndroid) return const SizedBox.shrink();
+
+    final result = _result;
+    Widget tile;
+    if (_checking) {
+      tile = const ListTile(
+        leading: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        title: Text('업데이트 확인 중...'),
+      );
+    } else if (_error != null) {
+      tile = ListTile(
+        leading: const Icon(Icons.cloud_off),
+        title: const Text('업데이트 확인 실패'),
+        subtitle: Text('$_error 누르면 다시 확인해요.'),
+        onTap: _check,
+      );
+    } else if (result != null && result.hasUpdate && result.apkUrl != null) {
+      tile = ListTile(
+        leading: Icon(Icons.system_update,
+            color: Theme.of(context).colorScheme.primary),
+        title: Text(
+          '새 버전 v${result.latestVersion} 업데이트',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text('현재 v${result.currentVersion} · '
+            '누르면 내려받은 뒤 설치를 시작해요.'),
+        onTap: _downloadAndInstall,
+      );
+    } else {
+      tile = ListTile(
+        leading: const Icon(Icons.check_circle_outline),
+        title: const Text('최신 버전을 사용 중이에요'),
+        subtitle: Text(
+            '현재 v${result?.currentVersion ?? ''} · 누르면 다시 확인해요.'),
+        onTap: _check,
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(),
+        const _SectionHeader('업데이트'),
+        tile,
+      ],
+    );
   }
 }
 

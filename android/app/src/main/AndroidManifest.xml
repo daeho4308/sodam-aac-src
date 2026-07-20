@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- 녹음 음성 카드 (보호자가 카드 목소리를 직접 녹음) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- 앱 내 업데이트: 내려받은 새 버전 APK 설치 요청 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- 카드 탭 진동 피드백 -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <application
         android:label="소담 AAC"
         android:name="${applicationName}"

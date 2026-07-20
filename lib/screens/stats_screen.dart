@@ -26,7 +26,8 @@ class _StatsData {
     required this.categoryShares,
     required this.daily,
     required this.weekly,
-    required this.unusedLabels,
+    required this.unused,
+    required this.promotable,
   });
 
   final StatsSummary summary;
@@ -34,7 +35,12 @@ class _StatsData {
   final List<LabelCount> categoryShares;
   final List<DailyCount> daily;
   final List<WeeklyAvg> weekly;
-  final List<String> unusedLabels;
+
+  /// 기간 안에 한 번도 안 누른 카드 (이미 숨긴 카드는 제외).
+  final List<({CardItem card, String categoryName})> unused;
+
+  /// 자주 쓴 낱말 중 핵심낱말로 올릴 수 있는 카드 (낱말 → 원본 카드).
+  final Map<String, CardItem> promotable;
 }
 
 class _StatsScreenState extends State<StatsScreen> {
@@ -92,13 +98,33 @@ class _StatsScreenState extends State<StatsScreen> {
     final weekly = await stats.weeklySentenceLength(range);
     final usedIds = await stats.usedCardIds(range);
 
-    final unused = <String>[];
+    final unused = <({CardItem card, String categoryName})>[];
     for (final card in app.board.coreCards) {
-      if (!usedIds.contains(card.id)) unused.add(card.label);
+      if (!usedIds.contains(card.id) && !card.hidden) {
+        unused.add((card: card, categoryName: '핵심낱말'));
+      }
     }
     for (final category in app.board.categories) {
       for (final card in category.cards) {
-        if (!usedIds.contains(card.id)) unused.add(card.label);
+        if (!usedIds.contains(card.id) && !card.hidden) {
+          unused.add((card: card, categoryName: category.name));
+        }
+      }
+    }
+
+    // 자주 쓴 낱말 중 아직 핵심낱말에 없는 카드는 올리기 제안 대상.
+    final coreLabels = app.board.coreCards.map((c) => c.label).toSet();
+    final promotable = <String, CardItem>{};
+    for (final word in topWords) {
+      if (coreLabels.contains(word.label)) continue;
+      for (final category in app.board.categories) {
+        for (final card in category.cards) {
+          if (card.label == word.label && !card.hidden) {
+            promotable[word.label] = card;
+            break;
+          }
+        }
+        if (promotable.containsKey(word.label)) break;
       }
     }
 
@@ -108,7 +134,8 @@ class _StatsScreenState extends State<StatsScreen> {
       categoryShares: categoryShares,
       daily: daily,
       weekly: weekly,
-      unusedLabels: unused,
+      unused: unused,
+      promotable: promotable,
     );
   }
 
@@ -229,6 +256,33 @@ class _StatsScreenState extends State<StatsScreen> {
               count: word.count,
               maxCount: data.topWords.first.count,
               color: barColor,
+              // 올리기 버튼이 없는 줄에도 같은 폭을 차지시켜 막대를 정렬한다.
+              trailing: data.promotable[word.label] != null
+                  ? Tooltip(
+                      message: '핵심낱말로 올리기 — 자주 쓰니 왼쪽 고정 열에도 두면 좋아요',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () =>
+                            _promote(data.promotable[word.label]!),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(Icons.push_pin_outlined,
+                              size: 18, color: barColor),
+                        ),
+                      ),
+                    )
+                  : (data.promotable.isNotEmpty
+                      ? const SizedBox(width: 26)
+                      : null),
+            ),
+          if (data.promotable.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '📌 를 누르면 그 카드를 핵심낱말 열에도 추가해요.',
+                style:
+                    TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
             ),
           const SizedBox(height: 16),
 
@@ -270,12 +324,12 @@ class _StatsScreenState extends State<StatsScreen> {
           ],
         ],
 
-        // 안 쓴 카드
-        if (data.unusedLabels.isNotEmpty)
+        // 안 쓴 카드: 눈 아이콘을 누르면 소통판에서 숨긴다.
+        if (data.unused.isNotEmpty)
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             title: Text(
-              '이 기간에 안 쓴 카드 ${data.unusedLabels.length}장',
+              '이 기간에 안 쓴 카드 ${data.unused.length}장',
               style: const TextStyle(
                   fontSize: 15, fontWeight: FontWeight.w600),
             ),
@@ -283,17 +337,33 @@ class _StatsScreenState extends State<StatsScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: 4),
                   child: Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      for (final label in data.unusedLabels)
+                      for (final entry in data.unused)
                         Chip(
-                          label: Text(label),
+                          label: Text(entry.card.label),
                           visualDensity: VisualDensity.compact,
+                          deleteIcon: const Icon(Icons.visibility_off,
+                              size: 18),
+                          deleteButtonTooltipMessage:
+                              '숨기기 (${entry.categoryName})',
+                          onDeleted: () => _hideCard(entry.card),
                         ),
                     ],
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    '숨긴 카드는 소통판에서 안 보여요. 편집 모드에서 다시 켤 수 있어요.',
+                    style: TextStyle(
+                        fontSize: 12, color: Colors.grey.shade600),
                   ),
                 ),
               ),
@@ -335,6 +405,38 @@ class _StatsScreenState extends State<StatsScreen> {
       if (category.name == name) return Color(category.colorValue);
     }
     return fallback;
+  }
+
+  Future<void> _hideCard(CardItem card) async {
+    final app = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await app.setCardHidden(cardId: card.id, hidden: true);
+    if (!ok) return;
+    _reload();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('"${card.label}" 카드를 숨겼어요.'),
+        action: SnackBarAction(
+          label: '되돌리기',
+          onPressed: () async {
+            await app.setCardHidden(cardId: card.id, hidden: false);
+            _reload();
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _promote(CardItem card) async {
+    final app = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    await app.promoteToCore(card);
+    _reload();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('"${card.label}" 카드를 핵심낱말 열에 추가했어요.'),
+      ),
+    );
   }
 
   Future<void> _exportCsv() async {
@@ -453,6 +555,7 @@ class _BarRow extends StatelessWidget {
     required this.maxCount,
     required this.color,
     this.suffix,
+    this.trailing,
   });
 
   final String label;
@@ -460,6 +563,9 @@ class _BarRow extends StatelessWidget {
   final int maxCount;
   final Color color;
   final String? suffix;
+
+  /// 줄 끝에 붙는 동작 버튼 (예: 핵심낱말로 올리기).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -503,6 +609,7 @@ class _BarRow extends StatelessWidget {
               style: const TextStyle(fontSize: 13),
             ),
           ),
+          if (trailing != null) trailing!,
         ],
       ),
     );

@@ -56,6 +56,10 @@ class HomeScreen extends StatelessWidget {
                     ),
             ),
             if (app.editMode) _EditModeBanner(app: app),
+            if (!app.editMode &&
+                app.settings.wordSuggestions &&
+                app.suggestions.isNotEmpty)
+              _SuggestionRow(narrow: narrow),
             // 좁은 화면에서도 태블릿과 같은 세로 열 구조를 유지하되,
             // 열 폭을 줄이고 격자 열 수를 자동으로 계산한다. 카드 위치가
             // 화면 방향에 따라 바뀌지 않아 아이의 운동 기억에 유리하다.
@@ -118,6 +122,59 @@ class _EditModeBanner extends StatelessWidget {
           TextButton(
             onPressed: () => app.setEditMode(false),
             child: const Text('완료'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 마지막 누른 카드 다음에 자주 이어 누른 카드 제안 줄.
+class _SuggestionRow extends StatelessWidget {
+  const _SuggestionRow({this.narrow = false});
+
+  final bool narrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+
+    return Container(
+      height: narrow ? 64 : 76,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        border: Border(
+          bottom: BorderSide(color: Colors.grey.shade300),
+        ),
+      ),
+      child: Row(
+        children: [
+          Tooltip(
+            message: '다음 낱말 제안 — 이어서 자주 누른 카드예요',
+            child: Icon(Icons.tips_and_updates_outlined,
+                size: 20, color: Colors.amber.shade800),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final suggestion in app.suggestions)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: SizedBox(
+                      width: narrow ? 60 : 72,
+                      child: CardTile(
+                        card: suggestion.card,
+                        compact: true,
+                        onTap: () => app.tapCard(suggestion.card,
+                            categoryName: suggestion.categoryName),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

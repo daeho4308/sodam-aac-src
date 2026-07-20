@@ -168,6 +168,16 @@ class SettingsScreen extends StatelessWidget {
           const Divider(),
           const _SectionHeader('화면'),
           SwitchListTile(
+            title: const Text('다음 낱말 제안'),
+            subtitle: const Text(
+                '누른 카드 다음에 자주 이어 눌렀던 카드를 문장 스트립 아래에 '
+                '보여줘요. 예: "물"을 누르면 "주세요" 제안. '
+                '사용 기록이 쌓이면 저절로 나타나요.'),
+            value: settings.wordSuggestions,
+            onChanged: (v) =>
+                app.updateSettings((s) => s.wordSuggestions = v),
+          ),
+          SwitchListTile(
             title: const Text('핵심낱말 열 표시'),
             subtitle: const Text('"네, 아니요, 주세요, 더" 같은 자주 쓰는 낱말을 왼쪽에 고정'),
             value: settings.showCoreColumn,

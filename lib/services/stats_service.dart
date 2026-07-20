@@ -94,7 +94,19 @@ class StatsService {
   static const retentionDays = 365;
   static const dbFileName = 'stats.db';
 
+  /// 다음 낱말 제안: 이 시간 안에 이어 누른 두 카드를 연속 쌍으로 본다.
+  static const bigramWindow = Duration(seconds: 60);
+
+  /// 다음 낱말 제안에 쓰는 기록 기간 (오래된 습관보다 요즘 패턴 반영).
+  static const bigramDays = 90;
+
   Database? _db;
+
+  /// 연속 쌍 집계 캐시: 앞 카드 id → (다음 카드 id → 횟수).
+  /// 처음 필요할 때 DB에서 만들고, 이후에는 탭마다 증분 갱신한다.
+  Map<String, Map<String, int>>? _bigrams;
+  String? _bigramLastCardId;
+  int? _bigramLastTs;
 
   Future<String> dbFilePath() async {
     if (dbPathOverride != null) return dbPathOverride!;
@@ -131,6 +143,7 @@ class StatsService {
   Future<void> close() async {
     await _db?.close();
     _db = null;
+    _bigrams = null;
   }
 
   Future<void> _prune() async {
@@ -141,10 +154,23 @@ class StatsService {
   }
 
   Future<void> logTap(CardItem card, String categoryName) async {
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    // 연속 쌍 캐시 증분 갱신 (캐시가 아직 없으면 나중에 DB에서 통째로 만든다).
+    if (_bigrams != null &&
+        _bigramLastCardId != null &&
+        _bigramLastCardId != card.id &&
+        _bigramLastTs != null &&
+        ts - _bigramLastTs! <= bigramWindow.inMilliseconds) {
+      final next = _bigrams!.putIfAbsent(_bigramLastCardId!, () => {});
+      next[card.id] = (next[card.id] ?? 0) + 1;
+    }
+    _bigramLastCardId = card.id;
+    _bigramLastTs = ts;
+
     try {
       final db = await _database();
       await db.insert('events', {
-        'ts': DateTime.now().millisecondsSinceEpoch,
+        'ts': ts,
         'type': 'tap',
         'card_id': card.id,
         'label': card.label,
@@ -296,6 +322,59 @@ class StatsService {
         .toSet();
   }
 
+  /// [cardId] 다음에 자주 이어 누른 카드 id를 많이 누른 순으로 돌려준다.
+  ///
+  /// 우연한 한 번짜리 조합은 제안하지 않도록 [minCount]회 이상만 포함한다.
+  Future<List<String>> suggestNext(
+    String cardId, {
+    int limit = 3,
+    int minCount = 2,
+  }) async {
+    try {
+      final bigrams = await _ensureBigrams();
+      final next = bigrams[cardId];
+      if (next == null) return const [];
+      final entries = next.entries.where((e) => e.value >= minCount).toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      return [for (final e in entries.take(limit)) e.key];
+    } catch (_) {
+      return const []; // 제안 실패가 의사소통을 막으면 안 된다.
+    }
+  }
+
+  Future<Map<String, Map<String, int>>> _ensureBigrams() async {
+    if (_bigrams != null) return _bigrams!;
+    final db = await _database();
+    final cutoff = DateTime.now()
+        .subtract(const Duration(days: bigramDays))
+        .millisecondsSinceEpoch;
+    final rows = await db.rawQuery(
+      'SELECT ts, card_id FROM events '
+      'WHERE type = ? AND ts >= ? ORDER BY ts',
+      ['tap', cutoff],
+    );
+    final map = <String, Map<String, int>>{};
+    String? prevId;
+    int? prevTs;
+    for (final row in rows) {
+      final id = row['card_id'] as String?;
+      final ts = row['ts'] as int;
+      if (id != null &&
+          prevId != null &&
+          prevId != id &&
+          ts - prevTs! <= bigramWindow.inMilliseconds) {
+        final next = map.putIfAbsent(prevId, () => {});
+        next[id] = (next[id] ?? 0) + 1;
+      }
+      if (id != null) {
+        prevId = id;
+        prevTs = ts;
+      }
+    }
+    _bigrams = map;
+    return map;
+  }
+
   /// 전체 기록을 CSV 문자열로 내보낸다.
   Future<String> exportCsv() async {
     final db = await _database();
@@ -326,5 +405,8 @@ class StatsService {
   Future<void> reset() async {
     final db = await _database();
     await db.delete('events');
+    _bigrams = null;
+    _bigramLastCardId = null;
+    _bigramLastTs = null;
   }
 }

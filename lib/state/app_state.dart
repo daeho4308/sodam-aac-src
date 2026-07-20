@@ -21,6 +21,9 @@ class SentenceEntry {
   final CardItem card;
 }
 
+/// 다음 낱말 제안 한 건: 카드와 소속 카테고리 이름 (통계 기록용).
+typedef Suggestion = ({CardItem card, String categoryName});
+
 /// 앱 전역 상태: 어휘판, 문장 스트립, 편집 모드.
 class AppState extends ChangeNotifier {
   AppState({
@@ -53,6 +56,11 @@ class AppState extends ChangeNotifier {
   AppSettings get settings => _board.settings;
   List<SentenceEntry> get sentence => List.unmodifiable(_sentence);
   bool get editMode => _editMode;
+
+  /// 마지막 누른 카드 다음에 자주 이어 누른 카드 제안 (없으면 빈 목록).
+  List<Suggestion> _suggestions = [];
+  int _suggestionGeneration = 0;
+  List<Suggestion> get suggestions => List.unmodifiable(_suggestions);
 
   Category? get selectedCategory {
     for (final c in _board.categories) {
@@ -155,7 +163,42 @@ class AppState extends ChangeNotifier {
       speakCard(card);
     }
     stats.logTap(card, categoryName); // 실패해도 무시 (내부 처리)
+    _syncSuggestions();
     notifyListeners();
+  }
+
+  /// 문장 스트립의 마지막 카드에 맞춰 다음 낱말 제안을 갱신한다.
+  Future<void> _syncSuggestions() async {
+    final generation = ++_suggestionGeneration;
+    if (!settings.wordSuggestions || _sentence.isEmpty) {
+      if (_suggestions.isNotEmpty) {
+        _suggestions = [];
+        notifyListeners();
+      }
+      return;
+    }
+    final lastId = _sentence.last.card.id;
+    final ids = await stats.suggestNext(lastId);
+    if (generation != _suggestionGeneration) return; // 그새 또 눌렀다
+    _suggestions = [
+      for (final id in ids)
+        if (_findCard(id) case final found?)
+          if (!found.card.hidden && found.card.id != lastId) found,
+    ];
+    notifyListeners();
+  }
+
+  /// 어휘판에서 카드를 id로 찾는다 (저장 문장의 복사본은 제외).
+  Suggestion? _findCard(String id) {
+    for (final c in _board.coreCards) {
+      if (c.id == id) return (card: c, categoryName: '핵심낱말');
+    }
+    for (final cat in _board.categories) {
+      for (final c in cat.cards) {
+        if (c.id == id) return (card: c, categoryName: cat.name);
+      }
+    }
+    return null;
   }
 
   void speakSentence() {
@@ -167,11 +210,13 @@ class AppState extends ChangeNotifier {
   void backspaceSentence() {
     if (_sentence.isEmpty) return;
     _sentence.removeLast();
+    _syncSuggestions();
     notifyListeners();
   }
 
   void removeSentenceEntry(String uid) {
     _sentence.removeWhere((e) => e.uid == uid);
+    _syncSuggestions();
     notifyListeners();
   }
 
@@ -180,6 +225,7 @@ class AppState extends ChangeNotifier {
     if (newIndex > oldIndex) newIndex--;
     final entry = _sentence.removeAt(oldIndex);
     _sentence.insert(newIndex.clamp(0, _sentence.length), entry);
+    _syncSuggestions();
     notifyListeners();
   }
 
@@ -187,6 +233,7 @@ class AppState extends ChangeNotifier {
     if (_sentence.isEmpty) return;
     _sentence.clear();
     _stopSpeech();
+    _syncSuggestions();
     notifyListeners();
   }
 
@@ -250,6 +297,37 @@ class AppState extends ChangeNotifier {
     _sentence.removeWhere((e) => e.card.id == cardId);
     await _persist();
     await store.pruneUnusedImages(_board);
+    notifyListeners();
+  }
+
+  /// 카드 숨김 상태만 바꾼다 (통계 화면의 "숨기기" 버튼 등).
+  Future<bool> setCardHidden({
+    required String cardId,
+    required bool hidden,
+  }) async {
+    final found = _findCard(cardId);
+    if (found == null) return false;
+    found.card.hidden = hidden;
+    await _persist();
+    notifyListeners();
+    return true;
+  }
+
+  /// 카드를 핵심낱말 열에 복사한다 (새 id의 독립 카드).
+  ///
+  /// 원본은 카테고리에 그대로 남는다 — AAC 어휘판에서 흔한 중복 배치.
+  Future<void> promoteToCore(CardItem source) async {
+    _board.coreCards.add(CardItem(
+      label: source.label,
+      speakText: source.speakText,
+      emoji: source.emoji,
+      imageFile: source.imageFile,
+      imageSource: source.imageSource,
+      imageSourceId: source.imageSourceId,
+      audioFile: source.audioFile,
+      colorValue: source.colorValue,
+    ));
+    await _persist();
     notifyListeners();
   }
 

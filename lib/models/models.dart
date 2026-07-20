@@ -190,6 +190,7 @@ class AppSettings {
     this.autoBackup = true,
     this.repeatTapGuard = false,
     this.repeatTapWindow = 1.0,
+    this.wordSuggestions = true,
   });
 
   double ttsRate;
@@ -222,6 +223,9 @@ class AppSettings {
   /// 연타 무시 시간(초). [repeatTapGuard]가 켜졌을 때만 쓰인다.
   double repeatTapWindow;
 
+  /// 마지막 누른 카드 다음에 자주 이어 누른 카드를 제안할지 여부.
+  bool wordSuggestions;
+
   Map<String, dynamic> toJson() => {
         'ttsRate': ttsRate,
         'ttsPitch': ttsPitch,
@@ -235,6 +239,7 @@ class AppSettings {
         'autoBackup': autoBackup,
         'repeatTapGuard': repeatTapGuard,
         'repeatTapWindow': repeatTapWindow,
+        'wordSuggestions': wordSuggestions,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -251,6 +256,7 @@ class AppSettings {
         repeatTapGuard: json['repeatTapGuard'] as bool? ?? false,
         repeatTapWindow:
             (json['repeatTapWindow'] as num?)?.toDouble() ?? 1.0,
+        wordSuggestions: json['wordSuggestions'] as bool? ?? true,
       );
 }
 

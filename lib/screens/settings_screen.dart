@@ -121,8 +121,9 @@ class SettingsScreen extends StatelessWidget {
           SwitchListTile(
             title: const Text('자연스러운 문장으로 말하기'),
             subtitle: const Text(
-                '켜면 문장을 쉼표 없이 이어 말하고, "을/를"처럼 만든 조사 카드를 '
-                '앞말 받침에 맞게 붙여요. 예: 사과+을/를+주세요 → "사과를 주세요". '
+                '켜면 문장을 쉼표 없이 이어 말하고, 자주 쓰는 서술어 앞에는 '
+                '조사를 자동으로 붙여요. 예: 사과+주세요 → "사과를 주세요", '
+                '집+가고 싶어요 → "집에 가고 싶어요". '
                 '끄면 누른 낱말을 그대로 하나씩 말해요.'),
             value: settings.naturalSentence,
             onChanged: (v) =>

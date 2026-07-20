@@ -53,7 +53,7 @@ void main() {
 
   group('자연스러운 문장 만들기', () {
     test('쉼표 없이 띄어쓰기로 잇는다', () {
-      expect(buildNaturalSentence(['물', '주세요']), '물 주세요');
+      expect(buildNaturalSentence(['엄마', '아빠']), '엄마 아빠');
     });
 
     test('조사 쌍 카드를 앞말에 붙인다', () {
@@ -67,7 +67,43 @@ void main() {
     });
 
     test('빈 토큰은 무시한다', () {
-      expect(buildNaturalSentence(['물', '', '주세요']), '물 주세요');
+      expect(buildNaturalSentence(['물', '', '주세요']), '물을 주세요');
+    });
+  });
+
+  group('조사 자동 삽입', () {
+    test('서술어 앞 명사에 목적격 조사를 붙인다', () {
+      expect(buildNaturalSentence(['사과', '주세요']), '사과를 주세요');
+      expect(buildNaturalSentence(['물', '주세요']), '물을 주세요');
+      expect(buildNaturalSentence(['빵', '먹고 싶어요']), '빵을 먹고 싶어요');
+    });
+
+    test('주격 조사를 붙인다', () {
+      expect(buildNaturalSentence(['엄마', '좋아요']), '엄마가 좋아요');
+      expect(buildNaturalSentence(['배', '아파요']), '배가 아파요');
+    });
+
+    test('장소 조사 "에"를 붙인다', () {
+      expect(buildNaturalSentence(['집', '가고 싶어요']), '집에 가고 싶어요');
+      expect(
+          buildNaturalSentence(['화장실', '가고 싶어요']), '화장실에 가고 싶어요');
+    });
+
+    test('부사·감탄에는 붙이지 않는다', () {
+      expect(buildNaturalSentence(['더', '주세요']), '더 주세요');
+      expect(buildNaturalSentence(['빨리', '주세요']), '빨리 주세요');
+    });
+
+    test('서술어 뒤 서술어에는 붙이지 않는다', () {
+      expect(buildNaturalSentence(['배고파요', '주세요']), '배고파요 주세요');
+    });
+
+    test('조사 카드가 이미 있으면 중복 삽입하지 않는다', () {
+      expect(buildNaturalSentence(['사과', '을/를', '주세요']), '사과를 주세요');
+    });
+
+    test('세 낱말 문장', () {
+      expect(buildNaturalSentence(['엄마', '물', '주세요']), '엄마 물을 주세요');
     });
   });
 }

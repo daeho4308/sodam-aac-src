@@ -2,6 +2,8 @@
 
 **"소통을 담다"** — 자폐 스펙트럼 아동을 위한 무료 보완대체의사소통(AAC) 앱.
 
+📖 **[사용 설명서](https://github.com/daeho4308/sodam-aac/wiki)** · ⬇️ **[앱 다운로드](https://github.com/daeho4308/sodam-aac/releases/latest)**
+
 - 앱 이름: 소담 AAC / 패키지: `com.zelast.sodam` / Dart 패키지: `sodam`
 
 - **완전 오프라인 동작** — 어휘판은 로컬 JSON, 음성은 기기 내장 TTS 엔진(한국어) 사용

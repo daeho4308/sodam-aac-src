@@ -37,6 +37,12 @@ dependencies:
   # ARASAAC 상징 검색 (편집 시에만 사용, 다운로드 후에는 오프라인)
   http: ^1.2.2
 
+  # Google Drive 백업 (Android 전용, 옵트인. drive.file 스코프 —
+  # 이 앱이 만든 파일에만 접근하고 백업은 사용자 Drive에 그대로 보인다)
+  google_sign_in: ^7.1.0
+  googleapis: ^14.0.0
+  extension_google_sign_in_as_googleapis_auth: ^3.0.0
+
   # 앱 내 업데이트 확인/다운로드 (GitHub Releases)
   package_info_plus: ^8.1.0
   device_info_plus: ^11.2.0

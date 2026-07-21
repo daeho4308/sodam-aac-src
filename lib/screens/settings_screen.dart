@@ -3,9 +3,12 @@ import 'package:provider/provider.dart';
 
 import 'dart:io';
 
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../models/models.dart';
 import '../services/backup_service.dart';
+import '../services/drive_backup_service.dart';
 import '../services/pinning_service.dart';
 import '../services/tts_service.dart';
 import '../services/update_service.dart';
@@ -212,14 +215,15 @@ class SettingsScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.upload_file),
             title: const Text('백업 내보내기'),
-            subtitle: const Text('소통판 전체를 zip 파일로 내보내요. '
-                'Google Drive, 카카오톡 등으로 저장/공유할 수 있어요.'),
+            subtitle: const Text('소통판 전체를 zip 파일로 만들어 공유하거나, '
+                '스마트폰·Google Drive에 저장해요.'),
             onTap: () => _export(context),
           ),
           ListTile(
             leading: const Icon(Icons.download),
             title: const Text('백업 복원하기'),
-            subtitle: const Text('백업 zip 파일을 선택하면 지금 소통판을 백업 내용으로 바꿔요.'),
+            subtitle: const Text(
+                'zip 파일이나 Google Drive의 백업으로 소통판을 되돌려요.'),
             onTap: () => _restore(context),
           ),
           SwitchListTile(
@@ -297,16 +301,209 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
     if (choice == null || !context.mounted) return;
-
+    final includeStats = choice == 'with';
     final backup = BackupService(app.store, app.stats);
+
+    // 데스크톱: 저장 대화상자 하나로 충분하다.
+    if (!Platform.isAndroid) {
+      try {
+        await backup.exportAndShare(app.board, includeStats: includeStats);
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('백업 내보내기에 실패했습니다: $e')),
+          );
+        }
+      }
+      return;
+    }
+
+    // 2단계: 저장 위치.
+    final dest = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('어디에 저장할까요?'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'share'),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.share),
+              title: Text('공유하기'),
+              subtitle: Text('카카오톡, 이메일 등으로 보내요'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'phone'),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.smartphone),
+              title: Text('스마트폰에 저장'),
+              subtitle: Text('기기의 Documents/소담AAC 폴더에 저장해요'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'drive'),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.add_to_drive),
+              title: Text('Google Drive에 저장'),
+              subtitle: Text('내 Google 계정의 Drive에 올려요 (인터넷 필요)'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (dest == null || !context.mounted) return;
+
     try {
-      await backup.exportAndShare(app.board, includeStats: choice == 'with');
+      if (dest == 'share') {
+        await backup.exportAndShare(app.board, includeStats: includeStats);
+      } else if (dest == 'phone') {
+        final path = await backup.saveToPhone(
+          app.board,
+          includeStats: includeStats,
+          fileName: BackupService.defaultFileName(),
+        );
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(path != null
+                ? '저장했습니다: $path'
+                : '저장하지 못했습니다 (Android 10 이상에서 지원돼요).'),
+          ),
+        );
+      } else if (dest == 'drive') {
+        await _exportToDrive(context, backup, includeStats);
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('백업 내보내기에 실패했습니다: $e')),
         );
       }
+    }
+  }
+
+  /// Drive 업로드: 파일 이름을 확인/수정한 뒤 올린다.
+  Future<void> _exportToDrive(
+      BuildContext context, BackupService backup, bool includeStats) async {
+    final app = context.read<AppState>();
+
+    final controller =
+        TextEditingController(text: BackupService.defaultFileName());
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Google Drive에 저장'),
+        // 키보드가 올라오면 높이가 모자랄 수 있어 스크롤로 감싼다.
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('백업 파일 이름을 확인해 주세요.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: '파일 이름',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Drive의 "${DriveBackupService.folderName}" 폴더에 저장돼요. '
+                '백업 파일은 내 Google 계정에만 올라가요.',
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('올리기'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty || !context.mounted) return;
+    final fileName = name.endsWith('.zip') ? name : '$name.zip';
+
+    final drive = DriveBackupService();
+    final ok = await _runWithProgress(
+      context,
+      'Google Drive에 올리는 중...',
+      () async {
+        final bytes =
+            await backup.buildZipBytes(app.board, includeStats: includeStats);
+        await drive.upload(name: fileName, bytes: bytes);
+      },
+    );
+    if (ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Google Drive의 "${DriveBackupService.folderName}" '
+              '폴더에 저장했습니다.'),
+        ),
+      );
+    }
+  }
+
+  /// 진행 대화상자를 띄운 채 [task]를 실행한다. 성공하면 true.
+  /// 로그인 취소는 조용히 넘어가고, 그 외 오류는 스낵바로 알린다.
+  Future<bool> _runWithProgress(
+    BuildContext context,
+    String message,
+    Future<void> Function() task,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(width: 20),
+              Expanded(child: Text(message)),
+            ],
+          ),
+        ),
+      ),
+    );
+    try {
+      await task();
+      navigator.pop();
+      return true;
+    } on GoogleSignInException catch (e) {
+      navigator.pop();
+      if (e.code != GoogleSignInExceptionCode.canceled) {
+        messenger.showSnackBar(
+          const SnackBar(
+              content: Text('Google 로그인에 실패했습니다. 다시 시도해 주세요.')),
+        );
+      }
+      return false;
+    } on FormatException catch (e) {
+      navigator.pop();
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      return false;
+    } catch (e) {
+      navigator.pop();
+      messenger.showSnackBar(
+        SnackBar(content: Text('실패했습니다. 인터넷 연결을 확인해 주세요. ($e)')),
+      );
+      return false;
     }
   }
 
@@ -336,6 +533,41 @@ class SettingsScreen extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
 
+    // Android에서는 zip 파일과 Google Drive 중에서 고른다.
+    if (DriveBackupService.isSupported) {
+      final source = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('어디에서 가져올까요?'),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, 'file'),
+              child: const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.folder_open),
+                title: Text('zip 파일 선택'),
+                subtitle: Text('스마트폰의 다운로드·문서 폴더 등에서 골라요'),
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, 'drive'),
+              child: const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.add_to_drive),
+                title: Text('Google Drive에서 선택'),
+                subtitle: Text('Drive에 올려 둔 백업 목록에서 골라요 (인터넷 필요)'),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (source == null || !context.mounted) return;
+      if (source == 'drive') {
+        await _restoreFromDrive(context);
+        return;
+      }
+    }
+
     final backup = BackupService(app.store, app.stats);
     try {
       final board = await backup.pickAndRestore();
@@ -359,6 +591,43 @@ class SettingsScreen extends StatelessWidget {
         );
       }
     }
+  }
+
+  /// Drive 백업 목록을 보여주고, 고른 파일로 복원한다. 목록에서 삭제도 된다.
+  Future<void> _restoreFromDrive(BuildContext context) async {
+    final app = context.read<AppState>();
+    final drive = DriveBackupService();
+
+    List<DriveBackupFile> files = [];
+    final ok = await _runWithProgress(
+      context,
+      'Google Drive에서 백업 목록을 가져오는 중...',
+      () async => files = await drive.list(),
+    );
+    if (!ok || !context.mounted) return;
+
+    final selected = await showModalBottomSheet<DriveBackupFile>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _DriveFileSheet(drive: drive, initialFiles: files),
+    );
+    if (selected == null || !context.mounted) return;
+
+    BoardData? board;
+    final restored = await _runWithProgress(
+      context,
+      '"${selected.name}"을(를) 내려받아 복원하는 중...',
+      () async {
+        final bytes = await drive.download(selected.id);
+        board =
+            await BackupService(app.store, app.stats).restoreFromBytes(bytes);
+      },
+    );
+    if (!restored || board == null || !context.mounted) return;
+    app.replaceBoard(board!);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('복원이 완료되었습니다.')),
+    );
   }
 
   Future<void> _resetAll(BuildContext context) async {
@@ -687,6 +956,161 @@ class _PinningSectionState extends State<_PinningSection> {
             onTap: _stop,
           ),
       ],
+    );
+  }
+}
+
+/// Drive 백업 파일 목록 시트. 파일을 고르면 그 파일로 pop, 삭제도 가능.
+class _DriveFileSheet extends StatefulWidget {
+  const _DriveFileSheet({required this.drive, required this.initialFiles});
+
+  final DriveBackupService drive;
+  final List<DriveBackupFile> initialFiles;
+
+  @override
+  State<_DriveFileSheet> createState() => _DriveFileSheetState();
+}
+
+class _DriveFileSheetState extends State<_DriveFileSheet> {
+  late final List<DriveBackupFile> _files = [...widget.initialFiles];
+
+  static String _formatSize(int? bytes) {
+    if (bytes == null) return '';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).round()}KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB';
+  }
+
+  static String _formatTime(DateTime? time) {
+    if (time == null) return '';
+    return '${time.year}-${time.month.toString().padLeft(2, '0')}-'
+        '${time.day.toString().padLeft(2, '0')} '
+        '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _delete(DriveBackupFile file) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('백업 삭제'),
+        content: Text('Drive에서 "${file.name}"을(를) 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.drive.delete(file.id);
+      if (!mounted) return;
+      setState(() => _files.removeWhere((f) => f.id == file.id));
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('삭제하지 못했습니다. 인터넷 연결을 확인해 주세요.')),
+      );
+    }
+  }
+
+  Future<void> _disconnect() async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.drive.disconnect();
+    } catch (_) {}
+    navigator.pop();
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Google 계정 연결을 해제했습니다.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final email = widget.drive.connectedEmail;
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.add_to_drive),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Google Drive 백업',
+                    style: TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _disconnect,
+                  child: const Text('연결 해제'),
+                ),
+              ],
+            ),
+            if (email != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  email,
+                  style:
+                      TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                ),
+              ),
+            const Divider(),
+            if (_files.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Drive에 백업 파일이 없어요.\n'
+                  '"백업 내보내기 → Google Drive에 저장"으로 먼저 올려 주세요.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey.shade600),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _files.length,
+                  itemBuilder: (context, index) {
+                    final file = _files[index];
+                    final size = _formatSize(file.size);
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.folder_zip_outlined),
+                      title: Text(file.name,
+                          overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                        size.isEmpty
+                            ? _formatTime(file.modifiedTime)
+                            : '${_formatTime(file.modifiedTime)} · $size',
+                      ),
+                      trailing: IconButton(
+                        tooltip: '삭제',
+                        icon: Icon(Icons.delete_outline,
+                            color: Colors.red.shade400),
+                        onPressed: () => _delete(file),
+                      ),
+                      onTap: () => Navigator.pop(context, file),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

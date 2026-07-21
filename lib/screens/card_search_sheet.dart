@@ -119,6 +119,12 @@ class _CardSearchSheetState extends State<_CardSearchSheet> {
                                   child: Icon(Icons.visibility_off,
                                       size: 16, color: Colors.black45),
                                 ),
+                              if (card.blocked)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 6),
+                                  child: Icon(Icons.block,
+                                      size: 16, color: Colors.red.shade600),
+                                ),
                               if (card.audioFile != null)
                                 const Padding(
                                   padding: EdgeInsets.only(left: 6),

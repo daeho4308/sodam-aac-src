@@ -134,6 +134,21 @@ class _CardTileState extends State<CardTile>
                     child: Icon(Icons.visibility_off,
                         size: 16, color: Colors.black45),
                   ),
+                // '안 돼요' 표시: 카드 전체에 금지 기호를 덧씌운다.
+                if (card.blocked)
+                  Positioned.fill(
+                    child: FractionallySizedBox(
+                      widthFactor: 0.85,
+                      heightFactor: 0.85,
+                      child: FittedBox(
+                        child: Icon(
+                          Icons.block,
+                          color: Colors.red.shade700
+                              .withValues(alpha: 0.65),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

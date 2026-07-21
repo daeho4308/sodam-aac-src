@@ -146,6 +146,12 @@ class AppState extends ChangeNotifier {
   DateTime? _lastTapAt;
 
   void tapCard(CardItem card, {String categoryName = '핵심낱말'}) {
+    // '안 돼요' 표시 카드: 지금은 고를 수 없음 — 문장에 넣지 않고 말하지
+    // 않는다. 눌림 애니메이션과 진동으로 터치 자체는 인지시켜 준다.
+    if (card.blocked) {
+      _haptic();
+      return;
+    }
     final now = DateTime.now();
     if (settings.repeatTapGuard &&
         card.id == _lastTapCardId &&
@@ -183,7 +189,10 @@ class AppState extends ChangeNotifier {
     _suggestions = [
       for (final id in ids)
         if (_findCard(id) case final found?)
-          if (!found.card.hidden && found.card.id != lastId) found,
+          if (!found.card.hidden &&
+              !found.card.blocked &&
+              found.card.id != lastId)
+            found,
     ];
     notifyListeners();
   }

@@ -46,6 +46,7 @@ class _CardEditSheetState extends State<_CardEditSheet> {
   int? _imageSourceId;
   String? _audioFile;
   bool _hidden = false;
+  bool _blocked = false;
   late int _color;
   final _picker = ImagePicker();
 
@@ -67,6 +68,7 @@ class _CardEditSheetState extends State<_CardEditSheet> {
     _imageSourceId = c?.imageSourceId;
     _audioFile = c?.audioFile;
     _hidden = c?.hidden ?? false;
+    _blocked = c?.blocked ?? false;
     _color = c?.colorValue ?? AacPalette.noun;
   }
 
@@ -178,6 +180,7 @@ class _CardEditSheetState extends State<_CardEditSheet> {
       ..imageSourceId = _imageFile == null ? null : _imageSourceId
       ..audioFile = _audioFile
       ..hidden = _hidden
+      ..blocked = _blocked
       ..colorValue = _color;
     await app.upsertCard(card: card, categoryId: widget.categoryId);
     if (mounted) Navigator.of(context).pop();
@@ -383,6 +386,15 @@ class _CardEditSheetState extends State<_CardEditSheet> {
               subtitle: const Text('소통판에서 안 보이게 해요. 편집 모드에서 다시 켤 수 있어요.'),
               value: _hidden,
               onChanged: (v) => setState(() => _hidden = v),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text("'안 돼요' 표시"),
+              subtitle: const Text(
+                  '카드 위에 금지 표시를 덧씌워요. 카드는 보이지만 눌러도 '
+                  '문장에 들어가지 않아, "지금은 안 돼요"를 알려줄 수 있어요.'),
+              value: _blocked,
+              onChanged: (v) => setState(() => _blocked = v),
             ),
             const SizedBox(height: 8),
             const Text('카드 색'),

@@ -36,6 +36,16 @@ void main() {
       expect(board.settings.speakOnTap, true);
     });
 
+    test("'안 돼요' 표시가 JSON 왕복 후에도 유지된다", () {
+      final card = CardItem(label: '과자', blocked: true);
+      final restored = CardItem.fromJson(card.toJson());
+      expect(restored.blocked, true);
+
+      // 필드가 없는 옛 백업에서는 기본값 false.
+      final legacy = CardItem.fromJson(const {'label': '물'});
+      expect(legacy.blocked, false);
+    });
+
     test('referencedImages가 모든 카드의 이미지를 수집한다', () {
       final board = BoardData(
         coreCards: [CardItem(label: 'a', imageFile: '1.jpg')],

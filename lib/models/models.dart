@@ -49,6 +49,7 @@ class CardItem {
     this.imageSourceId,
     this.audioFile,
     this.hidden = false,
+    this.blocked = false,
     this.colorValue = AacPalette.misc,
   }) : id = id ?? newId();
 
@@ -77,6 +78,11 @@ class CardItem {
   /// 숨긴 카드: 소통판에는 안 보이고 편집 모드에서만 흐리게 표시.
   bool hidden;
 
+  /// '안 돼요' 표시(PECS의 universal no): 카드는 보이지만 금지 표시가
+  /// 덧씌워지고, 눌러도 문장에 들어가지 않는다. 지금은 구할 수 없는
+  /// 항목임을 아이에게 미리 알려주는 용도.
+  bool blocked;
+
   int colorValue;
 
   String get speech =>
@@ -92,6 +98,7 @@ class CardItem {
         if (imageSourceId != null) 'imageSourceId': imageSourceId,
         if (audioFile != null) 'audio': audioFile,
         if (hidden) 'hidden': hidden,
+        if (blocked) 'blocked': blocked,
         'color': colorValue,
       };
 
@@ -105,6 +112,7 @@ class CardItem {
         imageSourceId: json['imageSourceId'] as int?,
         audioFile: json['audio'] as String?,
         hidden: json['hidden'] as bool? ?? false,
+        blocked: json['blocked'] as bool? ?? false,
         colorValue: json['color'] as int? ?? AacPalette.misc,
       );
 
@@ -118,6 +126,7 @@ class CardItem {
         imageSourceId: imageSourceId,
         audioFile: audioFile,
         hidden: hidden,
+        blocked: blocked,
         colorValue: colorValue,
       );
 }

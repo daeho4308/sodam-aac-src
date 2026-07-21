@@ -12,6 +12,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -55,6 +56,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         // 화면 고정(앱 고정): 아이가 홈/뒤로 버튼으로 앱을 벗어나지 못하게 한다.
+        // 고정 중에는 화면이 자동으로 꺼지지 않게 한다(전원 버튼으로는 끌 수 있음).
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "aac/pinning"
@@ -63,6 +65,7 @@ class MainActivity : FlutterActivity() {
                 "start" -> {
                     try {
                         startLockTask()
+                        setKeepScreenOn(true)
                         result.success(true)
                     } catch (e: Exception) {
                         result.success(false)
@@ -71,18 +74,13 @@ class MainActivity : FlutterActivity() {
                 "stop" -> {
                     try {
                         stopLockTask()
+                        setKeepScreenOn(false)
                         result.success(true)
                     } catch (e: Exception) {
                         result.success(false)
                     }
                 }
-                "isPinned" -> {
-                    val am =
-                        getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                    result.success(
-                        am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
-                    )
-                }
+                "isPinned" -> result.success(isPinned())
                 else -> result.notImplemented()
             }
         }
@@ -123,6 +121,26 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    // 고정 시작 시 시스템 확인 대화상자에서 거부했거나 액티비티가 재생성된
+    // 경우에도 실제 고정 상태와 플래그가 어긋나지 않게 복귀 시마다 맞춘다.
+    override fun onResume() {
+        super.onResume()
+        setKeepScreenOn(isPinned())
+    }
+
+    private fun isPinned(): Boolean {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+    }
+
+    private fun setKeepScreenOn(keep: Boolean) {
+        if (keep) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 

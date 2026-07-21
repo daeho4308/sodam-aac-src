@@ -668,7 +668,8 @@ class _PinningSectionState extends State<_PinningSection> {
             leading: const Icon(Icons.push_pin),
             title: const Text('화면 고정 시작'),
             subtitle: const Text(
-                '아이가 홈·뒤로 버튼으로 앱을 나갈 수 없게 해요. '
+                '아이가 홈·뒤로 버튼으로 앱을 나갈 수 없게 하고, '
+                '화면이 자동으로 꺼지지 않게 해요. '
                 '해제는 보호자 확인을 거쳐 이 설정에서만 할 수 있어요.'),
             onTap: _start,
           )
@@ -680,7 +681,9 @@ class _PinningSectionState extends State<_PinningSection> {
               '화면 고정 해제',
               style: TextStyle(color: Colors.red.shade600),
             ),
-            subtitle: const Text('고정을 풀고 다른 앱으로 이동할 수 있게 해요.'),
+            subtitle: const Text(
+                '고정을 풀고 다른 앱으로 이동할 수 있게 해요. '
+                '화면 자동 꺼짐도 원래대로 돌아와요.'),
             onTap: _stop,
           ),
       ],

@@ -272,6 +272,24 @@ class AppState extends ChangeNotifier {
     stats.logSentence(saved.cards.length);
   }
 
+  // ── 보호자 게이트 ───────────────────────────────────────────
+
+  /// 게이트 통과 유지 시간. 이 안에 다시 들어가면 확인을 생략한다.
+  static const gateGrace = Duration(minutes: 5);
+
+  DateTime? _lastGatePass;
+
+  /// 최근에 게이트를 통과해 재확인이 필요 없는 상태인지.
+  bool get gateRecentlyPassed =>
+      _lastGatePass != null &&
+      DateTime.now().difference(_lastGatePass!) < gateGrace;
+
+  /// 게이트 통과(또는 생략 사용) 시각을 기록한다. 쓸 때마다 갱신되므로
+  /// 계속 작업하는 동안에는 다시 묻지 않는다. 앱을 재시작하면 초기화된다.
+  void markGatePassed() {
+    _lastGatePass = DateTime.now();
+  }
+
   // ── 편집 모드 ───────────────────────────────────────────────
 
   void setEditMode(bool value) {

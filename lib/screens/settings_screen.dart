@@ -201,6 +201,36 @@ class SettingsScreen extends StatelessWidget {
           ),
           const _PinningSection(),
           const Divider(),
+          const _SectionHeader('보호자 확인'),
+          SwitchListTile(
+            secondary: const Icon(Icons.pin_outlined),
+            title: const Text('보호자 PIN 사용'),
+            subtitle: const Text(
+                '곱셈 문제 대신 내가 정한 4자리 숫자로 확인해요. '
+                'PIN을 5번 틀리면 곱셈 문제로 대신 확인할 수 있어요.'),
+            value: settings.parentPin != null,
+            onChanged: (v) async {
+              if (v) {
+                await _setPin(context);
+              } else {
+                await app.updateSettings((s) => s.parentPin = null);
+              }
+            },
+          ),
+          if (settings.parentPin != null)
+            ListTile(
+              leading: const Icon(Icons.password),
+              title: const Text('PIN 변경'),
+              onTap: () => _setPin(context),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              '한 번 확인을 통과하면 5분 동안은 다시 묻지 않아요.',
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+            ),
+          ),
+          const Divider(),
           const _SectionHeader('기록'),
           ListTile(
             leading: const Icon(Icons.bar_chart),
@@ -269,6 +299,91 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// 보호자 PIN 설정/변경 대화상자. 저장하면 설정에 반영한다.
+  Future<void> _setPin(BuildContext context) async {
+    final app = context.read<AppState>();
+    final pinController = TextEditingController();
+    final confirmController = TextEditingController();
+    String? error;
+
+    final pin = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('보호자 PIN 설정'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: pinController,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  maxLength: 4,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    labelText: '새 PIN (숫자 4자리)',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmController,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  maxLength: 4,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    labelText: 'PIN 다시 입력',
+                    counterText: '',
+                  ),
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      error!,
+                      style: TextStyle(
+                          color: Colors.red.shade600, fontSize: 13),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final p = pinController.text;
+                if (!RegExp(r'^\d{4}$').hasMatch(p)) {
+                  setState(() => error = '숫자 4자리를 입력해 주세요.');
+                  return;
+                }
+                if (p != confirmController.text) {
+                  setState(() => error = '두 입력이 서로 달라요.');
+                  return;
+                }
+                Navigator.pop(context, p);
+              },
+              child: const Text('저장'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (pin == null) return;
+    await app.updateSettings((s) => s.parentPin = pin);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('보호자 PIN이 설정되었습니다.')),
+      );
+    }
   }
 
   Future<void> _export(BuildContext context) async {

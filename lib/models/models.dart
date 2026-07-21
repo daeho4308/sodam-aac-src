@@ -200,6 +200,7 @@ class AppSettings {
     this.repeatTapGuard = false,
     this.repeatTapWindow = 1.0,
     this.wordSuggestions = true,
+    this.parentPin,
   });
 
   double ttsRate;
@@ -235,6 +236,10 @@ class AppSettings {
   /// 마지막 누른 카드 다음에 자주 이어 누른 카드를 제안할지 여부.
   bool wordSuggestions;
 
+  /// 보호자 확인용 PIN(4자리). null이면 곱셈 문제로 확인한다.
+  /// PIN을 5회 틀리면 곱셈 문제로 대신 확인할 수 있다 (분실 대비).
+  String? parentPin;
+
   Map<String, dynamic> toJson() => {
         'ttsRate': ttsRate,
         'ttsPitch': ttsPitch,
@@ -249,6 +254,7 @@ class AppSettings {
         'repeatTapGuard': repeatTapGuard,
         'repeatTapWindow': repeatTapWindow,
         'wordSuggestions': wordSuggestions,
+        if (parentPin != null) 'parentPin': parentPin,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -266,6 +272,7 @@ class AppSettings {
         repeatTapWindow:
             (json['repeatTapWindow'] as num?)?.toDouble() ?? 1.0,
         wordSuggestions: json['wordSuggestions'] as bool? ?? true,
+        parentPin: json['parentPin'] as String?,
       );
 }
 

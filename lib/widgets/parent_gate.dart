@@ -1,20 +1,36 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-/// 보호자 확인 게이트: 아동이 실수로 설정에 들어가지 않도록
-/// 곱셈 문제의 답(두 자리)을 숫자 패드로 직접 입력하게 한다.
+import '../state/app_state.dart';
+
+/// 보호자 확인 게이트: 아동이 실수로 설정에 들어가지 않도록 한다.
 /// 통과하면 true.
+///
+/// - 보호자 PIN이 설정돼 있으면 PIN(4자리) 입력으로 확인하고,
+///   5회 틀리면 곱셈 문제로 대신 확인한다 (PIN 분실 대비).
+/// - PIN이 없으면 곱셈 문제의 답(두 자리)을 숫자 패드로 입력한다.
+/// - 한 번 통과하면 [AppState.gateGrace] 동안 다시 묻지 않는다.
 Future<bool> showParentGate(BuildContext context) async {
+  final app = context.read<AppState>();
+  if (app.gateRecentlyPassed) {
+    app.markGatePassed(); // 쓸 때마다 유지 시간을 연장한다.
+    return true;
+  }
   final result = await showDialog<bool>(
     context: context,
-    builder: (_) => const _ParentGateDialog(),
+    builder: (_) => _ParentGateDialog(pin: app.settings.parentPin),
   );
+  if (result == true) app.markGatePassed();
   return result == true;
 }
 
 class _ParentGateDialog extends StatefulWidget {
-  const _ParentGateDialog();
+  const _ParentGateDialog({this.pin});
+
+  /// 설정된 보호자 PIN. null이면 곱셈 문제만 낸다.
+  final String? pin;
 
   @override
   State<_ParentGateDialog> createState() => _ParentGateDialogState();
@@ -26,6 +42,13 @@ class _ParentGateDialogState extends State<_ParentGateDialog> {
   late int _b;
   String _input = '';
   bool _wrong = false;
+
+  /// PIN 모드 여부. 5회 틀리면 곱셈 모드로 넘어간다.
+  late bool _pinMode = widget.pin != null;
+  int _pinFails = 0;
+  static const _maxPinFails = 5;
+
+  int get _slotCount => _pinMode ? 4 : 2;
 
   @override
   void initState() {
@@ -43,12 +66,30 @@ class _ParentGateDialogState extends State<_ParentGateDialog> {
   }
 
   void _tapDigit(int digit) {
-    if (_input.length >= 2) return;
+    if (_input.length >= _slotCount) return;
     setState(() {
       _input += '$digit';
       _wrong = false;
     });
-    if (_input.length < 2) return;
+    if (_input.length < _slotCount) return;
+
+    if (_pinMode) {
+      if (_input == widget.pin) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      setState(() {
+        _pinFails++;
+        _wrong = true;
+        _input = '';
+        if (_pinFails >= _maxPinFails) {
+          // PIN을 잊었을 수 있으니 곱셈 문제로 대신 확인한다.
+          _pinMode = false;
+          _newProblem();
+        }
+      });
+      return;
+    }
 
     if (int.parse(_input) == _a * _b) {
       Navigator.of(context).pop(true);
@@ -69,6 +110,19 @@ class _ParentGateDialogState extends State<_ParentGateDialog> {
     });
   }
 
+  String? get _message {
+    if (_pinMode) {
+      if (_wrong) return '틀렸어요 ($_pinFails/$_maxPinFails)';
+      return null;
+    }
+    if (widget.pin != null) {
+      // PIN 5회 실패로 곱셈으로 넘어온 상태.
+      return 'PIN을 $_maxPinFails번 틀려서 곱셈 문제로 확인해요.';
+    }
+    if (_wrong) return '틀렸어요. 새 문제를 풀어 주세요.';
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -77,15 +131,18 @@ class _ParentGateDialogState extends State<_ParentGateDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '$_a × $_b = ?',
-            style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+            _pinMode ? 'PIN을 입력하세요' : '$_a × $_b = ?',
+            style: TextStyle(
+              fontSize: _pinMode ? 18 : 30,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 12),
-          // 입력 표시: 두 자리 슬롯
+          // 입력 표시 슬롯 (PIN은 4자리 ●, 곱셈 답은 2자리 숫자)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              for (var i = 0; i < 2; i++)
+              for (var i = 0; i < _slotCount; i++)
                 Container(
                   width: 44,
                   height: 56,
@@ -101,7 +158,7 @@ class _ParentGateDialogState extends State<_ParentGateDialog> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    i < _input.length ? _input[i] : '',
+                    i < _input.length ? (_pinMode ? '●' : _input[i]) : '',
                     style: const TextStyle(
                         fontSize: 26, fontWeight: FontWeight.bold),
                   ),
@@ -110,11 +167,14 @@ class _ParentGateDialogState extends State<_ParentGateDialog> {
           ),
           SizedBox(
             height: 24,
-            child: _wrong
+            child: _message != null
                 ? Text(
-                    '틀렸어요. 새 문제를 풀어 주세요.',
+                    _message!,
                     style: TextStyle(
-                        color: Colors.red.shade600, fontSize: 13),
+                        color: _wrong
+                            ? Colors.red.shade600
+                            : Colors.grey.shade600,
+                        fontSize: 13),
                   )
                 : null,
           ),

@@ -46,6 +46,15 @@ void main() {
       expect(legacy.blocked, false);
     });
 
+    test('보호자 PIN이 JSON 왕복 후에도 유지되고 기본값은 없음이다', () {
+      final settings = AppSettings(parentPin: '1234');
+      final restored = AppSettings.fromJson(settings.toJson());
+      expect(restored.parentPin, '1234');
+
+      final legacy = AppSettings.fromJson(const {});
+      expect(legacy.parentPin, isNull);
+    });
+
     test('referencedImages가 모든 카드의 이미지를 수집한다', () {
       final board = BoardData(
         coreCards: [CardItem(label: 'a', imageFile: '1.jpg')],

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
+import 'package:path_provider/path_provider.dart';
 
 /// Drive에 올라가 있는 백업 파일 하나.
 class DriveBackupFile {
@@ -87,9 +88,11 @@ class DriveBackupService {
     return folder.id!;
   }
 
+  /// 백업 파일을 스트림으로 올린다 — 파일 크기와 무관하게 메모리를 거의
+  /// 쓰지 않는다.
   Future<void> upload({
     required String name,
-    required List<int> bytes,
+    required File file,
   }) async {
     final api = await _api();
     final folderId = await _ensureFolder(api);
@@ -98,8 +101,8 @@ class DriveBackupService {
         ..name = name
         ..parents = [folderId],
       uploadMedia: drive.Media(
-        Stream.value(bytes),
-        bytes.length,
+        file.openRead(),
+        await file.length(),
         contentType: 'application/zip',
       ),
     );
@@ -126,17 +129,23 @@ class DriveBackupService {
     ];
   }
 
-  Future<List<int>> download(String fileId) async {
+  /// 백업을 임시 파일로 스트리밍 다운로드한다. 다 쓴 뒤에는 호출자가 지운다.
+  Future<File> downloadToFile(String fileId) async {
     final api = await _api();
     final media = await api.files.get(
       fileId,
       downloadOptions: drive.DownloadOptions.fullMedia,
     ) as drive.Media;
-    final bytes = <int>[];
-    await for (final chunk in media.stream) {
-      bytes.addAll(chunk);
+    final tempDir = await getTemporaryDirectory();
+    final file = File(
+        '${tempDir.path}${Platform.pathSeparator}sodam_drive_restore.zip');
+    final sink = file.openWrite();
+    try {
+      await sink.addStream(media.stream);
+    } finally {
+      await sink.close();
     }
-    return bytes;
+    return file;
   }
 
   Future<void> delete(String fileId) async {

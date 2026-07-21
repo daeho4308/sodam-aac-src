@@ -108,6 +108,20 @@ class MainActivity : FlutterActivity() {
                     val names = listBackups()
                     mainHandler.post { result.success(names) }
                 }.start()
+                // 파일 경로에서 스트림 복사로 저장 — 큰 백업도 메모리에
+                // 올리지 않는다.
+                "saveFromPath" -> {
+                    val name = call.argument<String>("name")
+                    val path = call.argument<String>("path")
+                    if (name == null || path == null) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val saved = saveBackupFromFile(name, java.io.File(path))
+                        mainHandler.post { result.success(saved) }
+                    }.start()
+                }
                 "delete" -> {
                     val name = call.argument<String>("name")
                     if (name == null) {
@@ -162,6 +176,33 @@ class MainActivity : FlutterActivity() {
             }
             resolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
                 ?: return null
+            name
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // 같은 이름 파일이 있으면 덮어쓰고, 없으면 새로 만든다. 성공 시 파일명.
+    // 원본을 통째로 읽지 않고 8KB 버퍼로 스트림 복사한다.
+    private fun saveBackupFromFile(name: String, src: java.io.File): String? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        if (!src.exists()) return null
+        return try {
+            val resolver = contentResolver
+            val collection =
+                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            var uri: Uri? = findBackup(name)
+            if (uri == null) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, backupRelativePath)
+                }
+                uri = resolver.insert(collection, values) ?: return null
+            }
+            resolver.openOutputStream(uri, "wt")?.use { out ->
+                src.inputStream().use { input -> input.copyTo(out) }
+            } ?: return null
             name
         } catch (e: Exception) {
             null

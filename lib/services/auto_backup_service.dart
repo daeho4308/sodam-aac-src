@@ -45,8 +45,6 @@ class AutoBackupService {
     if (_running) return;
     _running = true;
     try {
-      final bytes =
-          await BackupService(store, stats).buildZipBytes(board);
       final now = DateTime.now();
       final stamp = '${now.year}'
           '${now.month.toString().padLeft(2, '0')}'
@@ -54,11 +52,21 @@ class AutoBackupService {
           '${now.hour.toString().padLeft(2, '0')}';
       final name = '$_prefix$stamp.zip';
 
-      if (Platform.isAndroid && await _saveViaMediaStore(name, bytes)) {
-        await _pruneMediaStore();
-        return;
+      // 스트리밍으로 임시 zip을 만들고 스트림 복사로 저장한다.
+      final zipFile = await BackupService(store, stats)
+          .buildZipFile(board, fileName: name);
+      try {
+        if (Platform.isAndroid &&
+            await _saveViaMediaStore(name, zipFile.path)) {
+          await _pruneMediaStore();
+          return;
+        }
+        await _copyToLocalDir(name, zipFile);
+      } finally {
+        try {
+          await zipFile.delete();
+        } catch (_) {}
       }
-      await _saveToLocalDir(name, bytes);
     } catch (_) {
       // 자동 백업 실패는 조용히 넘어간다. 수동 백업 경로는 그대로 살아 있다.
     } finally {
@@ -66,11 +74,11 @@ class AutoBackupService {
     }
   }
 
-  Future<bool> _saveViaMediaStore(String name, List<int> bytes) async {
+  Future<bool> _saveViaMediaStore(String name, String path) async {
     try {
-      final saved = await _channel.invokeMethod<String>('save', {
+      final saved = await _channel.invokeMethod<String>('saveFromPath', {
         'name': name,
-        'bytes': Uint8List.fromList(bytes),
+        'path': path,
       });
       return saved != null;
     } catch (_) {
@@ -97,10 +105,9 @@ class AutoBackupService {
     return dir;
   }
 
-  Future<void> _saveToLocalDir(String name, List<int> bytes) async {
+  Future<void> _copyToLocalDir(String name, File zipFile) async {
     final dir = await _localDir();
-    await File('${dir.path}${Platform.pathSeparator}$name')
-        .writeAsBytes(bytes);
+    await zipFile.copy('${dir.path}${Platform.pathSeparator}$name');
     final names = <String>[
       await for (final e in dir.list())
         if (e is File) e.uri.pathSegments.last,

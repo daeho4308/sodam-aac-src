@@ -556,9 +556,15 @@ class SettingsScreen extends StatelessWidget {
       context,
       'Google Drive에 올리는 중...',
       () async {
-        final bytes =
-            await backup.buildZipBytes(app.board, includeStats: includeStats);
-        await drive.upload(name: fileName, bytes: bytes);
+        final zipFile = await backup.buildZipFile(app.board,
+            includeStats: includeStats, fileName: fileName);
+        try {
+          await drive.upload(name: fileName, file: zipFile);
+        } finally {
+          try {
+            await zipFile.delete();
+          } catch (_) {}
+        }
       },
     );
     if (ok && context.mounted) {
@@ -733,9 +739,15 @@ class SettingsScreen extends StatelessWidget {
       context,
       '"${selected.name}"을(를) 내려받아 복원하는 중...',
       () async {
-        final bytes = await drive.download(selected.id);
-        board =
-            await BackupService(app.store, app.stats).restoreFromBytes(bytes);
+        final zipFile = await drive.downloadToFile(selected.id);
+        try {
+          board = await BackupService(app.store, app.stats)
+              .restoreFromFile(zipFile.path);
+        } finally {
+          try {
+            await zipFile.delete();
+          } catch (_) {}
+        }
       },
     );
     if (!restored || board == null || !context.mounted) return;
